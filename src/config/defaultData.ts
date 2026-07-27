@@ -11,7 +11,7 @@ export const DEFAULT_OFFICES: Office[] = [
         name: 'BPMSP Portal',
         description: 'Bagong Pilipinas Merit Scholarship Program.',
         status: 'online',
-        apiUrl: 'http://localhost:5000/api/dashboard/public/analytics',
+        apiUrl: 'https://api.bpms.ched.gov.ph/api/dashboard/public/analytics',
         mockData: {
           kpis: [],
           charts: [],
