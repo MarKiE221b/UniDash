@@ -23,10 +23,75 @@ export interface TableData {
   rows: Record<string, string | number>[];
 }
 
+export interface BpmsRegionProcessingItem {
+  regionCode: string;
+  regionCodeShort: string;
+  regionName: string;
+  totalApplications: number;
+  processedApplications: number;
+  daily: {
+    avgPerDay: number;
+    todayProcessed: number;
+    maxPerDay: number;
+  };
+  monthly: {
+    avgPerMonth: number;
+    currentMonthProcessed: number;
+  };
+  yearly: {
+    avgPerYear: number;
+  };
+}
+
+export interface BpmsRegionSlotItem {
+  regionCode: string;
+  regionName: string;
+  applicants: number;
+  submittedToRegion: number;
+  sendLimit: number;
+  totalSlots: number;
+}
+
 export interface DashboardMockData {
   kpis: KPI[];
   charts: ChartData[];
   table: TableData;
+  // BPMS Specific optional properties
+  bpmsData?: {
+    statCards?: {
+      totalApplications: number;
+      initiallyAccepted: number;
+      avgScore: number;
+      awardsCount: number;
+      financialBenefit: number;
+      specialEquityCount: number;
+    };
+    applicationStatuses?: { status: string; count: number }[];
+    evaluationStatuses?: { status: string; count: number }[];
+    awardStatuses?: { status: string; count: number }[];
+    topPrograms?: { name: string; count: number }[];
+    topSchools?: { name: string; count: number }[];
+    regionDistribution?: { regionCode: string; regionName: string; count: number; evaluatedCount: number }[];
+    specialGroups?: { label: string; count: number }[];
+    regionProcessing?: {
+      nationalSummary: {
+        avgDailyProcessing: number;
+        avgMonthlyProcessing: number;
+        totalYearlyProcessing: number;
+      };
+      regions: BpmsRegionProcessingItem[];
+    };
+    regionSlots?: {
+      calendar: { academicYear: string; semester: string; status: string };
+      regions: BpmsRegionSlotItem[];
+    };
+    trendData?: {
+      hour: { period: string; count: number }[];
+      day: { period: string; count: number }[];
+      month: { period: string; count: number }[];
+      year: { period: string; count: number }[];
+    };
+  };
 }
 
 export interface System {
@@ -46,3 +111,4 @@ export interface Office {
   description: string;
   systems: System[];
 }
+

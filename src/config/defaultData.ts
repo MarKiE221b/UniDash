@@ -11,45 +11,13 @@ export const DEFAULT_OFFICES: Office[] = [
         name: 'BPMSP Portal',
         description: 'Bagong Pilipinas Merit Scholarship Program.',
         status: 'online',
-        apiUrl: 'https://api.bpms.ched.gov.ph/api/dashboard/public/analytics', // empty means it uses mock fallback until set
+        apiUrl: 'http://localhost:5000/api/dashboard/public/analytics',
         mockData: {
-          kpis: [
-            { label: 'Total Applications', value: '31,391', change: 0, trend: 'neutral' },
-            { label: 'Initially Accepted Applications', value: '13,159 (42%)', change: 0, trend: 'neutral' },
-            { label: 'Pending Applications', value: '9,693', change: 0, trend: 'neutral' },
-            { label: 'Initially Accepted Per Day', value: '199', change: 0, trend: 'neutral' }
-          ],
-          charts: [
-            {
-              title: 'Monthly Process Completion Trends',
-              type: 'line',
-              labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul'],
-              datasets: [
-                { label: 'Completed Tasks', data: [450, 520, 490, 610, 720, 800, 850], color: '#3b82f6' },
-                { label: 'Created Tasks', data: [480, 500, 510, 580, 700, 780, 810], color: '#f59e0b' }
-              ]
-            },
-            {
-              title: 'Process Shares by Category',
-              type: 'pie',
-              labels: ['Scholarship Approval', 'Faculty Grading', 'HR Recruitment', 'Procurement Requests'],
-              datasets: [
-                { label: 'Share (%)', data: [40, 25, 20, 15] }
-              ]
-            }
-          ],
-          table: {
-            headers: ['Process ID', 'Name', 'Office', 'Status', 'Initiator', 'Last Updated'],
-            rows: [
-              { 'Process ID': 'PRC-2026-001', 'Name': 'Procurement Approval', 'Office': 'Finance', 'Status': 'Pending Approval', 'Initiator': 'Juan Dela Cruz', 'Last Updated': '2026-07-06' },
-              { 'Process ID': 'SCH-2026-104', 'Name': 'Scholarship Eligibility', 'Office': 'OSDS', 'Status': 'Completed', 'Initiator': 'Maria Santos', 'Last Updated': '2026-07-05' },
-              { 'Process ID': 'HRM-2026-089', 'Name': 'Staff Recruitment', 'Office': 'HR', 'Status': 'In Progress', 'Initiator': 'Pedro Penduko', 'Last Updated': '2026-07-04' },
-              { 'Process ID': 'FAC-2026-442', 'Name': 'Faculty Evaluation', 'Office': 'Acad Affairs', 'Status': 'Pending Review', 'Initiator': 'Ana Ramos', 'Last Updated': '2026-07-02' },
-              { 'Process ID': 'SYS-2026-012', 'Name': 'Database Backup Config', 'Office': 'IT', 'Status': 'Completed', 'Initiator': 'Jose Rizal', 'Last Updated': '2026-07-01' }
-            ]
-          }
+          kpis: [],
+          charts: [],
+          table: { headers: [], rows: [] },
         }
-      },
+      }
     ]
   },
   {
