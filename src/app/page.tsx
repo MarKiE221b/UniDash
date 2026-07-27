@@ -538,37 +538,52 @@ export default function Home() {
         });
       }
 
+      const fullRegionMap: Record<string, { short: string; name: string }> = {
+        "01": { short: "01", name: "Region I (Ilocos Region)" },
+        "02": { short: "02", name: "Region II (Cagayan Valley)" },
+        "03": { short: "03", name: "Region III (Central Luzon)" },
+        "04": { short: "04", name: "Region IV-A (CALABARZON)" },
+        "05": { short: "05", name: "Region V (Bicol Region)" },
+        "06": { short: "06", name: "Region VI (Western Visayas)" },
+        "07": { short: "07", name: "Region VII (Central Visayas)" },
+        "08": { short: "08", name: "Region VIII (Eastern Visayas)" },
+        "09": { short: "09", name: "Region IX (Zamboanga Peninsula)" },
+        "10": { short: "10", name: "Region X (Northern Mindanao)" },
+        "11": { short: "11", name: "Region XI (Davao Region)" },
+        "12": { short: "12", name: "Region XII (SOCCSKSARGEN)" },
+        "13": { short: "13", name: "National Capital Region (NCR)" },
+        "14": { short: "14", name: "Cordillera Administrative Region (CAR)" },
+        "16": { short: "16", name: "Caraga (Region XIII)" },
+        "17": { short: "17", name: "MIMAROPA Region" },
+        "18": { short: "18", name: "Negros Island Region (NIR)" },
+        "19": { short: "19", name: "Bangsamoro Autonomous Region In Muslim Mindanao (BARMM)" },
+        "19_barmm": { short: "BARMM", name: "Bangsamoro Autonomous Region In Muslim Mindanao (BARMM)" },
+      };
+
+      // Format regionDistribution with full descriptive names
+      const formattedRegionDistribution = apps.regionDistribution && Array.isArray(apps.regionDistribution)
+        ? apps.regionDistribution.map((r: any) => {
+            const code = String(r.regionCode || r.regionName || r._id || '');
+            const meta = fullRegionMap[code] || { short: code, name: r.regionName && r.regionName.length > 3 ? r.regionName : `Region ${code}` };
+            return {
+              ...r,
+              regionCode: code,
+              regionName: meta.name,
+              regionCodeShort: meta.short
+            };
+          })
+        : [];
+
       // 3. Table Data: Region Distribution detail table
       let table: TableData = fallback.table;
-      if (apps.regionDistribution && Array.isArray(apps.regionDistribution)) {
-        const fullRegionMap: Record<string, string> = {
-          "01": "Ilocos Region (Region I)",
-          "02": "Cagayan Valley (Region II)",
-          "03": "Central Luzon (Region III)",
-          "04": "CALABARZON (Region IV-A)",
-          "05": "Bicol Region (Region V)",
-          "06": "Western Visayas (Region VI)",
-          "07": "Central Visayas (Region VII)",
-          "08": "Eastern Visayas (Region VIII)",
-          "09": "Zamboanga Peninsula (Region IX)",
-          "10": "Northern Mindanao (Region X)",
-          "11": "Davao Region (Region XI)",
-          "12": "SOCCSKSARGEN (Region XII)",
-          "13": "Caraga (Region XIII)",
-          "14": "BARMM (Bangsamoro Autonomous Region)",
-          "16": "Cordillera Administrative Region (CAR)",
-          "17": "MIMAROPA (Region IV-B)",
-          "18": "Negros Island Region (NIR)",
-          "19": "National Capital Region (NCR)"
-        };
-
-        const rows = apps.regionDistribution.map((r: any) => {
+      if (formattedRegionDistribution.length > 0) {
+        const rows = formattedRegionDistribution.map((r: any) => {
           const total = r.count || 0;
           const evaluated = r.evaluatedCount || 0;
           const rate = total > 0 ? `${Math.round((evaluated / total) * 100)}%` : '0%';
           return {
             'Region Code': r.regionCode,
-            'Region Name': fullRegionMap[r.regionCode] || `Region ${r.regionCode}`,
+            'Region Name': r.regionName,
             'Total Applications': total,
             'Initially Accepted Applications': evaluated,
             'Initial Acceptance Rate': rate
@@ -585,21 +600,21 @@ export default function Home() {
 
       // Helper to map regionDistribution into regionProcessing if not explicitly supplied
       const liveRegionProcessing = (payloadObj as any).regionProcessing || (
-        apps.regionDistribution && apps.regionDistribution.length > 0 ? {
+        formattedRegionDistribution.length > 0 ? {
           nationalSummary: {
-            avgDailyProcessing: Number((apps.regionDistribution.reduce((acc: number, r: any) => acc + (r.evaluatedCount || 0), 0) / (apps.regionDistribution.length * 30)).toFixed(1)),
-            avgMonthlyProcessing: Number((apps.regionDistribution.reduce((acc: number, r: any) => acc + (r.evaluatedCount || 0), 0) / apps.regionDistribution.length).toFixed(1)),
-            totalYearlyProcessing: apps.regionDistribution.reduce((acc: number, r: any) => acc + (r.evaluatedCount || 0), 0),
+            avgDailyProcessing: Number((formattedRegionDistribution.reduce((acc: number, r: any) => acc + (r.evaluatedCount || 0), 0) / (formattedRegionDistribution.length * 30)).toFixed(1)),
+            avgMonthlyProcessing: Number((formattedRegionDistribution.reduce((acc: number, r: any) => acc + (r.evaluatedCount || 0), 0) / formattedRegionDistribution.length).toFixed(1)),
+            totalYearlyProcessing: formattedRegionDistribution.reduce((acc: number, r: any) => acc + (r.evaluatedCount || 0), 0),
           },
-          regions: apps.regionDistribution.map((r: any) => {
-            const code = String(r.regionCode || r._id || '');
+          regions: formattedRegionDistribution.map((r: any) => {
+            const code = String(r.regionCode || '');
             const total = r.count || 0;
             const processed = r.evaluatedCount || 0;
             const avgDay = Number((processed / 30).toFixed(1));
             return {
               regionCode: code,
-              regionCodeShort: code,
-              regionName: r.regionName || `Region ${code}`,
+              regionCodeShort: r.regionCodeShort || code,
+              regionName: r.regionName,
               totalApplications: total,
               processedApplications: processed,
               daily: { avgPerDay: avgDay, todayProcessed: 0, maxPerDay: Math.round(avgDay * 2.5) },
@@ -612,19 +627,19 @@ export default function Home() {
 
       // Helper to map regionDistribution into regionSlots if not explicitly supplied
       const liveRegionSlots = (payloadObj as any).regionSlots || (
-        apps.regionDistribution && apps.regionDistribution.length > 0 ? {
+        formattedRegionDistribution.length > 0 ? {
           calendar: {
             academicYear: calendar.academicYear || '2026-2027',
             semester: '1st Semester',
             status: 'active'
           },
-          regions: apps.regionDistribution.map((r: any) => {
-            const code = String(r.regionCode || r._id || '');
+          regions: formattedRegionDistribution.map((r: any) => {
+            const code = String(r.regionCode || '');
             const total = r.count || 0;
             const evaluated = r.evaluatedCount || 0;
             return {
               regionCode: code,
-              regionName: r.regionName || `Region ${code}`,
+              regionName: r.regionName,
               applicants: total,
               submittedToRegion: evaluated,
               sendLimit: Math.round(total * 0.9),
@@ -655,7 +670,7 @@ export default function Home() {
           : [],
         topPrograms: apps.topPrograms || [],
         topSchools: apps.topSchools || [],
-        regionDistribution: apps.regionDistribution || [],
+        regionDistribution: formattedRegionDistribution,
         specialGroups: apps.specialGroups || [],
         regionProcessing: liveRegionProcessing,
         regionSlots: liveRegionSlots,
