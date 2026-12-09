@@ -5,6 +5,7 @@ import { System, DashboardMockData, ChartData, BpmsRegionProcessingItem, BpmsReg
 import KpiCards from './KpiCards';
 import ChartRenderer from './Charts';
 import DataTable from './DataTable';
+import TasDashboardView from './TasDashboardView';
 import {
   ResponsiveContainer,
   AreaChart,
@@ -623,6 +624,7 @@ export default function DashboardView({
         </div>
       ) : system.id === 'e-agenda' ? (
         <EAgendaDashboardView data={data} onExportCsv={handleExportCsv} />
+        <TasDashboardView data={data} onExportCsv={handleExportCsv} />
       ) : (
         <div className="space-y-6">
           {/* KPI Cards Row */}

@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Office, System, DashboardMockData, KPI, ChartData, TableData } from '../types';
 import { DEFAULT_OFFICES } from '../config/defaultData';
+import { isTasPayload, parseTasPayload } from '../lib/tas';
 import Navbar from '../components/Navbar';
 import DashboardView from '../components/DashboardView';
 import { Network, RefreshCw } from 'lucide-react';
@@ -86,6 +87,8 @@ export default function Home() {
   
   // Dashboard view states
   const [resolvedData, setResolvedData] = useState<DashboardMockData | null>(null);
+  // Which system resolvedData belongs to, so one system's data is never rendered as another's
+  const [dataSystemId, setDataSystemId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
@@ -415,6 +418,9 @@ export default function Home() {
       }
 
       return { kpis, charts, table };
+    // Case 6: Travel Authority (TAS) Public Stats Payload
+    if (isTasPayload(payloadObj)) {
+      return parseTasPayload(payloadObj);
     }
 
     // Case 5: SPISYS Public Stats Payload (Checked first to avoid matching generic Case 3 object type)
@@ -1043,55 +1049,96 @@ export default function Home() {
     }
   }, []);
 
+  // Parsed results per system+URL, so revisiting a system renders instantly while it revalidates
+  const cacheRef = useRef(new Map<string, { data: DashboardMockData; updated: Date }>());
+  // Only the latest request may update the view (a slow response for a system the user
+  // already left must not overwrite the current one)
+  const requestIdRef = useRef(0);
+
+  const fetchParsed = useCallback(async (system: System, currentFilters: typeof filters, force = false) => {
+    if (!system.apiUrl) throw new Error(`${system.name} has no API URL`);
+    const finalUrl = buildUrlWithFilters(system.apiUrl, currentFilters);
+    const response = await fetch('/api/proxy', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        url: finalUrl,
+        method: system.method || 'GET',
+        headers: system.headers || {},
+        force,
+      })
+    });
+
+    const resJson = await response.json();
+    if (!(response.ok && resJson.status >= 200 && resJson.status < 300)) {
+      throw new Error(resJson.error || `Failed with status ${resJson.status}`);
+    }
+
+    const parsed = parsePayload(resJson.data, system.mockData);
+    if (system.id === 'bpmsp' && resJson.data && resJson.data.filters) {
+      (parsed as any).resolvedFilters = resJson.data.filters;
+    }
+    const entry = { data: parsed, updated: new Date(resJson.cachedAt ?? Date.now()) };
+    cacheRef.current.set(`${system.id} ${finalUrl}`, entry);
+    return entry;
+  }, [parsePayload, buildUrlWithFilters]);
+
   // Fetch handler
-  const loadDashboardData = useCallback(async (system: System, currentFilters: typeof filters) => {
+  const loadDashboardData = useCallback(async (system: System, currentFilters: typeof filters, force = false) => {
+    const requestId = ++requestIdRef.current;
+
     if (!system.apiUrl) {
       // Empty API URL -> display mock fallback instantly
       setResolvedData(system.mockData);
+      setDataSystemId(system.id);
       setError(null);
       setLastUpdated(new Date());
+      setIsLoading(false);
       return;
+    }
+
+    // Show cached data immediately, then revalidate
+    const cached = cacheRef.current.get(`${system.id} ${buildUrlWithFilters(system.apiUrl, currentFilters)}`);
+    if (cached && !force) {
+      setResolvedData(cached.data);
+      setDataSystemId(system.id);
+      setLastUpdated(cached.updated);
     }
 
     setIsLoading(true);
     setError(null);
 
     try {
-      const finalUrl = buildUrlWithFilters(system.apiUrl, currentFilters);
-      const response = await fetch('/api/proxy', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          url: finalUrl,
-          method: system.method || 'GET',
-          headers: system.headers || {}
-        })
-      });
-
-      const resJson = await response.json();
-
-      if (response.ok && resJson.status >= 200 && resJson.status < 300) {
-        // Success
-        const parsed = parsePayload(resJson.data, system.mockData);
-        if (system.id === 'bpmsp' && resJson.data && resJson.data.filters) {
-          (parsed as any).resolvedFilters = resJson.data.filters;
-        }
-        setResolvedData(parsed);
-        setLastUpdated(new Date());
-      } else {
-        // HTTP Error in routing
-        throw new Error(resJson.error || `Failed with status ${resJson.status}`);
-      }
+      const { data, updated } = await fetchParsed(system, currentFilters, force);
+      if (requestId !== requestIdRef.current) return;
+      setResolvedData(data);
+      setDataSystemId(system.id);
+      setLastUpdated(updated);
     } catch (err: unknown) {
+      if (requestId !== requestIdRef.current) return;
       console.error(err);
       const errMsg = err instanceof Error ? err.message : 'Connection error.';
       setError(errMsg);
-      // Keep displaying fallback mock data but show the connection failure notice
-      setResolvedData(system.mockData);
+      // Keep any cached data; otherwise display fallback mock data with the failure notice
+      if (!cached) {
+        setResolvedData(system.mockData);
+        setDataSystemId(system.id);
+      }
     } finally {
-      setIsLoading(false);
+      if (requestId === requestIdRef.current) setIsLoading(false);
     }
-  }, [parsePayload, buildUrlWithFilters]);
+  }, [fetchParsed, buildUrlWithFilters]);
+
+  // Warm every system's data in the background so switching systems doesn't wait on slow APIs
+  useEffect(() => {
+    const emptyFilters = {
+      regionCode: '', academicYear: '', calendarId: '', status: '', sex: '',
+      startDate: '', endDate: '', schoolId: '', programId: '',
+    };
+    offices.flatMap(o => o.systems)
+      .filter(s => s.apiUrl)
+      .forEach(s => { fetchParsed(s, emptyFilters).catch(() => {}); });
+  }, [offices, fetchParsed]);
 
   // Reset filters and trigger load when system selection changes
   useEffect(() => {
@@ -1142,14 +1189,14 @@ export default function Home() {
       {/* Main Panel Content */}
       <main className="flex-1 p-6 md:p-8 lg:p-10 overflow-y-auto min-w-0 max-h-screen">
         {activeSystem ? (
-          resolvedData ? (
+          resolvedData && dataSystemId === activeSystem.id ? (
             <DashboardView
               system={activeSystem}
               officeName={activeOffice?.name || ''}
               data={resolvedData}
               isLoading={isLoading}
               error={error}
-              onRefresh={() => loadDashboardData(activeSystem, filters)}
+              onRefresh={() => loadDashboardData(activeSystem, filters, true)}
               lastUpdated={lastUpdated}
               filters={filters}
               onApplyFilters={handleApplyFilters}
