@@ -120,6 +120,8 @@ export interface EAgendaData {
   specialMeetings: EAgendaMeetingEntry[];
   leadership: EAgendaLeadershipItem[];
   sucs: EAgendaSucItem[];
+}
+
 // Travel Authority System (TAS) public dashboard payload
 export interface TasNameCount { name: string; count: number }
 export interface TasNameValue { name: string; value: number }
