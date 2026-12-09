@@ -588,43 +588,9 @@ export default function DashboardView({
           </div>
         </div>
       ) : system.id === 'travel-authority' ? (
-        <div className="space-y-6">
-          {/* KPI Cards Row */}
-          {data.kpis.length > 0 && <KpiCards kpis={data.kpis} />}
-
-          {/* Row 1: SUC Bar Chart (2/3) & Travel Type Donut Chart (1/3) */}
-          {data.charts.length >= 2 && (
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              <div className="lg:col-span-2 flex flex-col h-full">
-                <ChartRenderer data={data.charts[0]} />
-              </div>
-              <div className="lg:col-span-1 flex flex-col h-full">
-                <ChartRenderer data={data.charts[1]} />
-              </div>
-            </div>
-          )}
-
-          {/* Row 2: Detail Table (2/3) & Detailed Status Donut Chart (1/3) */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {data.table.rows.length > 0 && (
-              <div className="lg:col-span-2 flex flex-col h-full">
-                <DataTable
-                  data={data.table}
-                  title="✈️ State Universities / Colleges (SUC) Travel Permits Issued"
-                  onExportCsv={handleExportCsv}
-                />
-              </div>
-            )}
-            {data.charts.length >= 3 && (
-              <div className="lg:col-span-1 flex flex-col h-full">
-                <ChartRenderer data={data.charts[2]} />
-              </div>
-            )}
-          </div>
-        </div>
+        <TasDashboardView data={data} onExportCsv={handleExportCsv} />
       ) : system.id === 'e-agenda' ? (
         <EAgendaDashboardView data={data} onExportCsv={handleExportCsv} />
-        <TasDashboardView data={data} onExportCsv={handleExportCsv} />
       ) : (
         <div className="space-y-6">
           {/* KPI Cards Row */}
