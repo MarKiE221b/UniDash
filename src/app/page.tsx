@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Office, System, DashboardMockData, KPI, ChartData, TableData } from '../types';
 import { DEFAULT_OFFICES } from '../config/defaultData';
+import { isTasPayload, parseTasPayload } from '../lib/tas';
 import Navbar from '../components/Navbar';
 import DashboardView from '../components/DashboardView';
 import { Network, RefreshCw } from 'lucide-react';
@@ -121,104 +122,9 @@ export default function Home() {
 
     const payloadObj = payload as Record<string, unknown>;
 
-    // Case 6: Travel Authority Public Stats Payload
-    if (payloadObj && typeof payloadObj === 'object' && 'stats' in payloadObj && 'charts' in payloadObj) {
-      const stats = (payloadObj.stats || {}) as any;
-      const chartsObj = (payloadObj.charts || {}) as any;
-
-      // 1. KPI Cards
-      const total = stats.total || 0;
-      const approvedVal = stats.approved || 0;
-      const disapprovedVal = stats.disapproved || 0;
-      const pendingVal = stats.pending || 0;
-
-      const kpis: KPI[] = [
-        { label: 'Total Applications', value: total.toString(), change: 0, trend: 'neutral' },
-        { 
-          label: 'Approved Requests', 
-          value: `${approvedVal} (${total > 0 ? Math.round((approvedVal / total) * 100) : 0}%)`, 
-          change: 0, 
-          trend: 'neutral' 
-        },
-        { label: 'Pending Requests', value: pendingVal.toString(), change: 0, trend: 'neutral' },
-        { 
-          label: 'Disapproved Requests', 
-          value: `${disapprovedVal} (${total > 0 ? Math.round((disapprovedVal / total) * 100) : 0}%)`, 
-          change: 0, 
-          trend: 'neutral' 
-        }
-      ];
-
-      // 2. Charts
-      const charts: ChartData[] = [];
-
-      // SUCData (horizontal bar chart)
-      if (chartsObj.SUCData && Array.isArray(chartsObj.SUCData)) {
-        charts.push({
-          title: 'Travel Applications by SUC',
-          type: 'horizontal-bar',
-          labels: chartsObj.SUCData.map((d: any) => d._id),
-          datasets: [{
-            label: 'Permits',
-            data: chartsObj.SUCData.map((d: any) => d.count),
-            color: '#6366f1'
-          }]
-        });
-      }
-
-      // travelTypeData (donut/pie chart)
-      if (chartsObj.travelTypeData && Array.isArray(chartsObj.travelTypeData)) {
-        charts.push({
-          title: 'Travel Type Distribution',
-          type: 'pie',
-          labels: chartsObj.travelTypeData.map((d: any) => d._id),
-          datasets: [{
-            label: 'Travels',
-            data: chartsObj.travelTypeData.map((d: any) => d.count)
-          }]
-        });
-      }
-
-      // statusData (pie/donut chart)
-      if (chartsObj.statusData && Array.isArray(chartsObj.statusData)) {
-        charts.push({
-          title: 'Detailed Status Distribution',
-          type: 'pie',
-          labels: chartsObj.statusData.map((d: any) => d._id),
-          datasets: [{
-            label: 'Applications',
-            data: chartsObj.statusData.map((d: any) => d.count)
-          }]
-        });
-      }
-
-      // 3. SUC permits details table
-      let table: TableData = fallback.table;
-      if (chartsObj.SUCData && Array.isArray(chartsObj.SUCData)) {
-        const rows = chartsObj.SUCData.map((item: any, idx: number) => {
-          let rankStr = `#${idx + 1}`;
-          if (idx === 0) rankStr = '🏆';
-          else if (idx === 1) rankStr = '🥈';
-          else if (idx === 2) rankStr = '🥉';
-
-          const countVal = item.count || 0;
-          const shareStr = total > 0 ? `${Math.round((countVal / total) * 100)}%` : '0%';
-
-          return {
-            'RANK': rankStr,
-            'STATE UNIVERSITY / COLLEGE': item._id || 'Unknown SUC',
-            'TRAVEL PERMITS ISSUED': countVal,
-            'SHARE OF TOTAL': shareStr
-          };
-        });
-
-        table = {
-          headers: ['RANK', 'STATE UNIVERSITY / COLLEGE', 'TRAVEL PERMITS ISSUED', 'SHARE OF TOTAL'],
-          rows
-        };
-      }
-
-      return { kpis, charts, table };
+    // Case 6: Travel Authority (TAS) Public Stats Payload
+    if (isTasPayload(payloadObj)) {
+      return parseTasPayload(payloadObj);
     }
 
     // Case 5: SPISYS Public Stats Payload (Checked first to avoid matching generic Case 3 object type)
