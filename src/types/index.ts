@@ -52,10 +52,73 @@ export interface BpmsRegionSlotItem {
   totalSlots: number;
 }
 
+// Travel Authority System (TAS) public dashboard payload
+export interface TasNameCount { name: string; count: number }
+export interface TasNameValue { name: string; value: number }
+export interface TasSucItem extends TasNameCount { official: number; personal: number }
+export interface TasTravelItem {
+  referenceId: string;
+  sucName: string;
+  destination: string;
+  travelType: string;
+  travelFrom: string;
+  travelTo: string;
+}
+
+export interface TasData {
+  stats: {
+    total: number;
+    pending: number;
+    underReview: number;
+    endorsed: number;
+    returned: number;
+    approved: number;
+    disapproved: number;
+    cancelled: number;
+    approvalRate: number;
+    avgDurationDays: number;
+    latestRefNo?: string;
+    lateSubmissions: { total: number; awaitingApproval: number; rate: number };
+    travel: { ongoing: number; upcoming30Days: number };
+    processing: {
+      avgDecisionDays: number;
+      avgApprovalDays: number;
+      avgDisapprovalDays: number;
+      maxDecisionDays: number;
+      openRequests: number;
+      avgDaysUnattended: number;
+      maxDaysUnattended: number;
+    };
+    funding: { universityFunded: number; universityFundedRate: number };
+    purposeAndRole: {
+      purposeSpecified: number;
+      purposeUnspecified: number;
+      roleSpecified: number;
+      roleUnspecified: number;
+    };
+  };
+  travel: { ongoing: TasTravelItem[]; upcoming: TasTravelItem[] };
+  charts: {
+    lateSucData: TasNameCount[];
+    regionData: TasNameCount[];
+    fundingData: TasNameValue[];
+    purposeData: TasNameCount[];
+    presidentRoleData: TasNameCount[];
+    statusData: TasNameValue[];
+    travelTypeData: TasNameValue[];
+    sucData: TasSucItem[];
+    destinationData: TasNameCount[];
+    oicData: TasNameCount[];
+    monthData: TasNameCount[];
+  };
+}
+
 export interface DashboardMockData {
   kpis: KPI[];
   charts: ChartData[];
   table: TableData;
+  // TAS specific: normalized raw payload
+  tasData?: TasData;
   // BPMS Specific optional properties
   bpmsData?: {
     statCards?: {
