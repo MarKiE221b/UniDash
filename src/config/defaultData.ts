@@ -123,6 +123,23 @@ export const DEFAULT_OFFICES: Office[] = [
             ]
           }
         }
+      },
+      {
+        id: 'e-agenda',
+        name: 'e-Agenda',
+        description: 'SUC Board Meeting Agenda & Minutes Compliance System',
+        status: 'online',
+        apiUrl: 'https://suc-agenda-xxmai.ondigitalocean.app/api/analytics/public',
+        mockData: {
+          kpis: [
+            { label: 'Active SUCs', value: '114', change: 0, trend: 'neutral' },
+            { label: 'Regular Agendas Uploaded', value: '80 / 86', change: 0, trend: 'neutral' },
+            { label: 'Pending Submissions', value: '6', change: 0, trend: 'neutral' },
+            { label: 'Overall Compliance Rate', value: '93%', change: 0, trend: 'neutral' }
+          ],
+          charts: [],
+          table: { headers: [], rows: [] }
+        }
       }
     ]
   }

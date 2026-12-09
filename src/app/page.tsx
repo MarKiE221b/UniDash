@@ -121,6 +121,202 @@ export default function Home() {
 
     const payloadObj = payload as Record<string, unknown>;
 
+    // Case 7: e-Agenda Public Analytics Payload
+    if (
+      payloadObj &&
+      typeof payloadObj === 'object' &&
+      'summary' in payloadObj &&
+      'regularBoardMeetings' in payloadObj
+    ) {
+      const summary = (payloadObj.summary || {}) as any;
+      const regularObj = (payloadObj.regularBoardMeetings || {}) as Record<string, any>;
+      const specialObj = (payloadObj.specialBoardMeetings || {}) as Record<string, any>;
+
+      const normalizeStat = (stat: any) => ({
+        scheduled: Number(stat?.scheduled || 0),
+        uploaded: Number(stat?.uploaded || 0),
+        pending: Number(stat?.pending || 0),
+        complianceRate: Number(stat?.complianceRate || 0),
+        uploadedSucs: Array.isArray(stat?.uploadedSucs) ? Array.from(new Set<string>(stat.uploadedSucs.map(String))) : [],
+        pendingSucs: Array.isArray(stat?.pendingSucs) ? Array.from(new Set<string>(stat.pendingSucs.map(String))) : [],
+      });
+
+      const regularOrder = ['1st', '2nd', '3rd', '4th'];
+      const regularKeys = [
+        ...regularOrder.filter(k => k in regularObj),
+        ...Object.keys(regularObj).filter(k => !regularOrder.includes(k)),
+      ];
+
+      const regularMeetings = regularKeys.map(key => {
+        const entry = regularObj[key] || {};
+        return {
+          key,
+          label: `${key} Quarter`,
+          monthRange: entry.monthRange || '',
+          agendas: normalizeStat(entry.agendas),
+          minutes: normalizeStat(entry.minutes),
+        };
+      });
+
+      const specialKeys = Object.keys(specialObj);
+      const specialMeetings = specialKeys.map(key => {
+        const entry = specialObj[key] || {};
+        return {
+          key,
+          label: `${key} Special Meeting`,
+          agendas: normalizeStat(entry.agendas),
+          minutes: normalizeStat(entry.minutes),
+        };
+      });
+
+      // 1. KPI Cards
+      const activeSucs = Number(summary.activeSucs || 0);
+      const totalScheduled = Number(summary.totalRegularScheduled || 0);
+      const totalUploaded = Number(summary.totalRegularUploaded || 0);
+      const totalPending = Number(summary.totalRegularPending || 0);
+      const complianceRate = Number(summary.overallComplianceRate || 0);
+
+      const kpis: KPI[] = [
+        { label: 'Active SUCs', value: activeSucs.toLocaleString(), change: 0, trend: 'neutral' },
+        { label: 'Regular Agendas Uploaded', value: `${totalUploaded} / ${totalScheduled}`, change: 0, trend: 'neutral' },
+        { label: 'Pending Submissions', value: totalPending.toLocaleString(), change: 0, trend: 'neutral' },
+        { label: 'Overall Compliance Rate', value: `${complianceRate}%`, change: 0, trend: 'neutral' },
+      ];
+
+      // 2. Charts
+      const charts: ChartData[] = [];
+
+      if (regularMeetings.length > 0) {
+        const qLabels = regularMeetings.map(m => `${m.key} Qtr`);
+        charts.push({
+          title: 'Regular Board Meetings — Agendas by Quarter',
+          type: 'bar',
+          labels: qLabels,
+          datasets: [
+            { label: 'Uploaded', data: regularMeetings.map(m => m.agendas.uploaded), color: '#10b981' },
+            { label: 'Pending', data: regularMeetings.map(m => m.agendas.pending), color: '#f59e0b' },
+          ],
+        });
+
+        charts.push({
+          title: 'Regular Board Meetings — Minutes by Quarter',
+          type: 'bar',
+          labels: qLabels,
+          datasets: [
+            { label: 'Uploaded', data: regularMeetings.map(m => m.minutes.uploaded), color: '#6366f1' },
+            { label: 'Pending', data: regularMeetings.map(m => m.minutes.pending), color: '#f43f5e' },
+          ],
+        });
+      }
+
+      charts.push({
+        title: 'Overall Regular Agenda Compliance',
+        type: 'pie',
+        labels: ['Uploaded', 'Pending'],
+        datasets: [
+          { label: 'Submissions', data: [totalUploaded, totalPending] },
+        ],
+      });
+
+      if (specialMeetings.length > 0) {
+        charts.push({
+          title: 'Special Board Meetings Compliance',
+          type: 'bar',
+          labels: specialMeetings.map(m => `${m.key} Special`),
+          datasets: [
+            { label: 'Agendas Uploaded', data: specialMeetings.map(m => m.agendas.uploaded), color: '#10b981' },
+            { label: 'Minutes Uploaded', data: specialMeetings.map(m => m.minutes.uploaded), color: '#6366f1' },
+            { label: 'Pending (Total)', data: specialMeetings.map(m => m.agendas.pending + m.minutes.pending), color: '#f59e0b' },
+          ],
+        });
+      }
+
+      // 3. Compliance Summary Table
+      const tableRows: Record<string, string | number>[] = [
+        ...regularMeetings.map(m => ({
+          'MEETING': `Regular — ${m.key} Qtr`,
+          'PERIOD / TYPE': m.monthRange || 'Regular',
+          'AGENDAS': `${m.agendas.uploaded} / ${m.agendas.scheduled}`,
+          'AGENDA RATE': `${m.agendas.complianceRate}%`,
+          'MINUTES': `${m.minutes.uploaded} / ${m.minutes.scheduled}`,
+          'MINUTES RATE': `${m.minutes.complianceRate}%`,
+        })),
+        ...specialMeetings.map(m => ({
+          'MEETING': `Special — ${m.key}`,
+          'PERIOD / TYPE': 'Special Board Meeting',
+          'AGENDAS': `${m.agendas.uploaded} / ${m.agendas.scheduled}`,
+          'AGENDA RATE': `${m.agendas.complianceRate}%`,
+          'MINUTES': `${m.minutes.uploaded} / ${m.minutes.scheduled}`,
+          'MINUTES RATE': `${m.minutes.complianceRate}%`,
+        })),
+      ];
+
+      const table: TableData = {
+        headers: ['MEETING', 'PERIOD / TYPE', 'AGENDAS', 'AGENDA RATE', 'MINUTES', 'MINUTES RATE'],
+        rows: tableRows,
+      };
+
+      // 4. Leadership Mapping & SUC Directory
+      const leadershipRaw = Array.isArray((payloadObj as any).leadership)
+        ? (payloadObj as any).leadership
+        : [];
+      const leadership = leadershipRaw.map((item: any) => ({
+        occCode: String(item.occCode || ''),
+        chedOfficial: String(item.chedOfficial || 'Unassigned'),
+        section: String(item.section || ''),
+        activeSucsCount: Number(item.activeSucsCount || (Array.isArray(item.sucs) ? item.sucs.length : 0)),
+        sucs: Array.isArray(item.sucs)
+          ? item.sucs.map((s: any) => ({
+              abbreviation: String(s.abbreviation || ''),
+              sucName: String(s.sucName || ''),
+              region: String(s.region || ''),
+              president: String(s.president || ''),
+            }))
+          : [],
+      }));
+
+      const sucsRaw = Array.isArray((payloadObj as any).sucs)
+        ? (payloadObj as any).sucs
+        : [];
+      const sucs = sucsRaw.map((s: any) => ({
+        abbreviation: String(s.abbreviation || ''),
+        sucName: String(s.sucName || ''),
+        region: String(s.region || ''),
+        president: String(s.president || ''),
+        occCode: String(s.occCode || ''),
+        chedOfficial: String(s.chedOfficial || ''),
+        section: String(s.section || ''),
+        pastOccCodes: Array.isArray(s.pastOccCodes) ? s.pastOccCodes.map(String) : [],
+        compliance: {
+          regular: s.compliance?.regular || {},
+          special: s.compliance?.special || {},
+        },
+      }));
+
+      return {
+        kpis,
+        charts,
+        table,
+        eAgendaData: {
+          year: Number(payloadObj.year || new Date().getFullYear()),
+          occCode: String(payloadObj.occCode || 'ALL'),
+          suc: (payloadObj as any).suc ? String((payloadObj as any).suc) : undefined,
+          generatedAt: payloadObj.generatedAt ? String(payloadObj.generatedAt) : undefined,
+          summary: {
+            activeSucs,
+            totalRegularScheduled: totalScheduled,
+            totalRegularUploaded: totalUploaded,
+            totalRegularPending: totalPending,
+            overallComplianceRate: complianceRate,
+          },
+          regularMeetings,
+          specialMeetings,
+          leadership,
+          sucs,
+        },
+      };
+    }
+
     // Case 6: Travel Authority Public Stats Payload
     if (payloadObj && typeof payloadObj === 'object' && 'stats' in payloadObj && 'charts' in payloadObj) {
       const stats = (payloadObj.stats || {}) as any;

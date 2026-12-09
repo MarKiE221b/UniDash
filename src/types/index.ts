@@ -52,10 +52,82 @@ export interface BpmsRegionSlotItem {
   totalSlots: number;
 }
 
+export interface EAgendaSubmissionStat {
+  scheduled: number;
+  uploaded: number;
+  pending: number;
+  complianceRate: number;
+  uploadedSucs: string[];
+  pendingSucs: string[];
+}
+
+export interface EAgendaMeetingEntry {
+  key: string;
+  label: string;
+  monthRange?: string;
+  agendas: EAgendaSubmissionStat;
+  minutes: EAgendaSubmissionStat;
+}
+
+export interface EAgendaLeadershipSuc {
+  abbreviation: string;
+  sucName: string;
+  region: string;
+  president: string;
+}
+
+export interface EAgendaLeadershipItem {
+  occCode: string;
+  chedOfficial: string;
+  section: string;
+  activeSucsCount: number;
+  sucs: EAgendaLeadershipSuc[];
+}
+
+export interface EAgendaComplianceStatus {
+  agenda: string;
+  minutes: string;
+}
+
+export interface EAgendaSucItem {
+  abbreviation: string;
+  sucName: string;
+  region: string;
+  president: string;
+  occCode: string;
+  chedOfficial: string;
+  section: string;
+  pastOccCodes: string[];
+  compliance: {
+    regular: Record<string, EAgendaComplianceStatus>;
+    special: Record<string, EAgendaComplianceStatus>;
+  };
+}
+
+export interface EAgendaData {
+  year: number;
+  occCode: string;
+  suc?: string;
+  generatedAt?: string;
+  summary: {
+    activeSucs: number;
+    totalRegularScheduled: number;
+    totalRegularUploaded: number;
+    totalRegularPending: number;
+    overallComplianceRate: number;
+  };
+  regularMeetings: EAgendaMeetingEntry[];
+  specialMeetings: EAgendaMeetingEntry[];
+  leadership: EAgendaLeadershipItem[];
+  sucs: EAgendaSucItem[];
+}
+
 export interface DashboardMockData {
   kpis: KPI[];
   charts: ChartData[];
   table: TableData;
+  // e-Agenda Specific optional properties
+  eAgendaData?: EAgendaData;
   // BPMS Specific optional properties
   bpmsData?: {
     statCards?: {
