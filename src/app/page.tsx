@@ -89,6 +89,8 @@ export default function Home() {
   const [resolvedData, setResolvedData] = useState<DashboardMockData | null>(null);
   // Which system resolvedData belongs to, so one system's data is never rendered as another's
   const [dataSystemId, setDataSystemId] = useState<string | null>(null);
+  // Which TAS office (filters.office) resolvedData was fetched for; it lags filters while loading
+  const [dataOffice, setDataOffice] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
@@ -103,7 +105,7 @@ export default function Home() {
     startDate: '',
     endDate: '',
     schoolId: '',
-    programId: '',
+    programId: '', office: '',
   });
 
   // Find active office & system objects
@@ -956,8 +958,14 @@ export default function Home() {
   // Only the latest request may update the view (a slow response for a system the user
   // already left must not overwrite the current one)
   const requestIdRef = useRef(0);
+  // When each system's per-office data was last prefetched (TAS takes ~8s per office uncached)
+  const officePrefetchRef = useRef(new Map<string, number>());
 
-  const fetchParsed = useCallback(async (system: System, currentFilters: typeof filters, force = false) => {
+  const fetchParsed = useCallback(async function fetchParsed(
+    system: System,
+    currentFilters: typeof filters,
+    force = false,
+  ): Promise<{ data: DashboardMockData; updated: Date }> {
     if (!system.apiUrl) throw new Error(`${system.name} has no API URL`);
     const finalUrl = buildUrlWithFilters(system.apiUrl, currentFilters);
     const response = await fetch('/api/proxy', {
@@ -982,6 +990,17 @@ export default function Home() {
     }
     const entry = { data: parsed, updated: new Date(resJson.cachedAt ?? Date.now()) };
     cacheRef.current.set(`${system.id} ${finalUrl}`, entry);
+
+    // Unfiltered TAS data names every approving office: fetch each office's view in the background
+    // (in parallel) so picking one from the filter is served from cache instead of waiting on TAS.
+    const officeIds = parsed.tasData?.charts.oicData.map(o => o.id ?? o.name) ?? [];
+    const lastPrefetch = officePrefetchRef.current.get(system.id) ?? 0;
+    if (!currentFilters.office && officeIds.length > 1 && Date.now() - lastPrefetch > 60_000) {
+      officePrefetchRef.current.set(system.id, Date.now());
+      officeIds.forEach(office => {
+        fetchParsed(system, { ...currentFilters, office }).catch(() => {});
+      });
+    }
     return entry;
   }, [parsePayload, buildUrlWithFilters]);
 
@@ -993,6 +1012,7 @@ export default function Home() {
       // Empty API URL -> display mock fallback instantly
       setResolvedData(system.mockData);
       setDataSystemId(system.id);
+      setDataOffice('');
       setError(null);
       setLastUpdated(new Date());
       setIsLoading(false);
@@ -1004,6 +1024,7 @@ export default function Home() {
     if (cached && !force) {
       setResolvedData(cached.data);
       setDataSystemId(system.id);
+      setDataOffice(currentFilters.office);
       setLastUpdated(cached.updated);
     }
 
@@ -1015,6 +1036,7 @@ export default function Home() {
       if (requestId !== requestIdRef.current) return;
       setResolvedData(data);
       setDataSystemId(system.id);
+      setDataOffice(currentFilters.office);
       setLastUpdated(updated);
     } catch (err: unknown) {
       if (requestId !== requestIdRef.current) return;
@@ -1025,6 +1047,7 @@ export default function Home() {
       if (!cached) {
         setResolvedData(system.mockData);
         setDataSystemId(system.id);
+        setDataOffice('');
       }
     } finally {
       if (requestId === requestIdRef.current) setIsLoading(false);
@@ -1035,7 +1058,7 @@ export default function Home() {
   useEffect(() => {
     const emptyFilters = {
       regionCode: '', academicYear: '', calendarId: '', status: '', sex: '',
-      startDate: '', endDate: '', schoolId: '', programId: '',
+      startDate: '', endDate: '', schoolId: '', programId: '', office: '',
     };
     offices.flatMap(o => o.systems)
       .filter(s => s.apiUrl)
@@ -1053,7 +1076,7 @@ export default function Home() {
       startDate: '',
       endDate: '',
       schoolId: '',
-      programId: '',
+      programId: '', office: '',
     };
     setFilters(initialFilters);
 
@@ -1100,6 +1123,7 @@ export default function Home() {
               error={error}
               onRefresh={() => loadDashboardData(activeSystem, filters, true)}
               lastUpdated={lastUpdated}
+              dataOffice={dataOffice}
               filters={filters}
               onApplyFilters={handleApplyFilters}
             />

@@ -123,9 +123,20 @@ export interface EAgendaData {
 }
 
 // Travel Authority System (TAS) public dashboard payload
-export interface TasNameCount { name: string; count: number }
+export interface TasNameCount { name: string; count: number; id?: string }
 export interface TasNameValue { name: string; value: number }
 export interface TasSucItem extends TasNameCount { official: number; personal: number }
+/** One travel authority request, as listed under each SUC in allSucData. */
+export interface TasRequest {
+  referenceId: string;
+  sucName: string;
+  destination: string;
+  travelType: string;
+  travelFrom: string;
+  travelTo: string;
+  status: string;
+}
+export interface TasSucDetail extends TasSucItem { requests: TasRequest[] }
 export interface TasTravelItem {
   referenceId: string;
   sucName: string;
@@ -151,10 +162,15 @@ export interface TasData {
     lateSubmissions: { total: number; awaitingApproval: number; rate: number };
     travel: { ongoing: number; upcoming30Days: number };
     processing: {
+      /** Unit of every *Days figure here, e.g. "working days". */
+      unit: string;
       avgDecisionDays: number;
       avgApprovalDays: number;
       avgDisapprovalDays: number;
       maxDecisionDays: number;
+      /** Decisions with status history, i.e. the ones the averages above are based on. */
+      decisionsMeasured: number;
+      decisionsWithoutHistory: number;
       openRequests: number;
       avgDaysUnattended: number;
       maxDaysUnattended: number;
@@ -177,6 +193,8 @@ export interface TasData {
     statusData: TasNameValue[];
     travelTypeData: TasNameValue[];
     sucData: TasSucItem[];
+    /** Every SUC with its individual requests (sucData is only the top entries). */
+    allSucData: TasSucDetail[];
     destinationData: TasNameCount[];
     oicData: TasNameCount[];
     monthData: TasNameCount[];
