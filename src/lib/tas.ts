@@ -1,4 +1,4 @@
-import { DashboardMockData, KPI, TableData, TasData, TasNameCount, TasNameValue, TasSucItem, TasTravelItem } from '../types';
+import { DashboardMockData, KPI, TableData, TasData, TasNameCount, TasNameValue, TasSucDetail, TasSucItem, TasTravelItem } from '../types';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -11,7 +11,9 @@ const label = (d: any): string => String(d?.name ?? d?._id ?? d?.label ?? 'Unkno
 
 // The API has used both { _id, count } and { name, count | value } shapes; accept either.
 const toCounts = (arr: unknown): TasNameCount[] =>
-  Array.isArray(arr) ? arr.map(d => ({ name: label(d), count: num(d?.count ?? d?.value) })) : [];
+  Array.isArray(arr)
+    ? arr.map(d => ({ name: label(d), count: num(d?.count ?? d?.value), ...(d?.id ? { id: String(d.id) } : {}) }))
+    : [];
 
 const toValues = (arr: unknown): TasNameValue[] =>
   Array.isArray(arr) ? arr.map(d => ({ name: label(d), value: num(d?.value ?? d?.count) })) : [];
@@ -24,6 +26,30 @@ const toSucs = (arr: unknown): TasSucItem[] =>
         official: num(d?.official),
         personal: num(d?.personal),
       }))
+    : [];
+
+const toSucDetails = (arr: unknown): TasSucDetail[] =>
+  Array.isArray(arr)
+    ? arr.map(d => {
+        const sucName = label(d);
+        return {
+          name: sucName,
+          count: num(d?.count ?? d?.value),
+          official: num(d?.official),
+          personal: num(d?.personal),
+          requests: Array.isArray(d?.requests)
+            ? d.requests.map((r: any) => ({
+                referenceId: String(r?.referenceId ?? ''),
+                sucName,
+                destination: String(r?.destination ?? ''),
+                travelType: String(r?.travelType ?? ''),
+                travelFrom: String(r?.travelFrom ?? ''),
+                travelTo: String(r?.travelTo ?? ''),
+                status: String(r?.status ?? ''),
+              }))
+            : [],
+        };
+      })
     : [];
 
 const toTravel = (arr: unknown): TasTravelItem[] =>
@@ -64,10 +90,16 @@ export function normalizeTas(payload: any): TasData {
       lateSubmissions: { total: num(late.total), awaitingApproval: num(late.awaitingApproval), rate: num(late.rate) },
       travel: { ongoing: num(s.travel?.ongoing), upcoming30Days: num(s.travel?.upcoming30Days) },
       processing: {
+        unit: typeof proc.unit === 'string' && proc.unit.trim() ? proc.unit.trim() : 'days',
         avgDecisionDays: num(proc.avgDecisionDays),
         avgApprovalDays: num(proc.avgApprovalDays),
         avgDisapprovalDays: num(proc.avgDisapprovalDays),
         maxDecisionDays: num(proc.maxDecisionDays),
+        // Older payloads lack this; assume the averages are measured when any are reported.
+        decisionsMeasured: proc.decisionsMeasured === undefined
+          ? (num(proc.avgDecisionDays) > 0 ? 1 : 0)
+          : num(proc.decisionsMeasured),
+        decisionsWithoutHistory: num(proc.decisionsWithoutHistory),
         openRequests: num(proc.openRequests),
         avgDaysUnattended: num(proc.avgDaysUnattended),
         maxDaysUnattended: num(proc.maxDaysUnattended),
@@ -90,6 +122,7 @@ export function normalizeTas(payload: any): TasData {
       statusData: toValues(c.statusData),
       travelTypeData: toValues(c.travelTypeData),
       sucData: toSucs(c.sucData ?? c.SUCData),
+      allSucData: toSucDetails(c.allSucData),
       destinationData: toCounts(c.destinationData),
       oicData: toCounts(c.oicData),
       monthData: toCounts(c.monthData),
@@ -109,17 +142,35 @@ export function parseTasPayload(payload: unknown): DashboardMockData {
     { label: 'Disapproved Requests', value: `${stats.disapproved} (${pct(stats.disapproved)}%)` },
   ];
 
-  // Used for CSV export of the SUC ranking
+  // SUC ranking table (and its CSV export). allSucData covers every SUC and carries each one's
+  // requests, so status counts come from it; older payloads only have the top-N sucData.
+  const sucs: TasSucDetail[] = tas.charts.allSucData.length
+    ? tas.charts.allSucData
+    : tas.charts.sucData.map(s => ({ ...s, requests: [] }));
+  const withRequests = sucs.some(s => s.requests.length > 0);
+  const statusCount = (s: TasSucDetail, re: RegExp) => s.requests.filter(r => re.test(r.status)).length;
+
   const table: TableData = {
-    headers: ['Rank', 'State University / College', 'Total Requests', 'Official', 'Personal', 'Share of Total'],
-    rows: [...tas.charts.sucData]
-      .sort((a, b) => b.count - a.count)
+    headers: [
+      'Rank', 'State University / College', 'Total Requests', 'Official', 'Personal',
+      ...(withRequests ? ['Approved', 'Disapproved', 'Cancelled'] : []),
+      'Share of Total',
+    ],
+    rows: [...sucs]
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
       .map((d, i) => ({
         'Rank': i + 1,
         'State University / College': d.name,
         'Total Requests': d.count,
         'Official': d.official,
         'Personal': d.personal,
+        ...(withRequests
+          ? {
+              'Approved': statusCount(d, /^approved/i),
+              'Disapproved': statusCount(d, /disapproved|denied|rejected/i),
+              'Cancelled': statusCount(d, /cancel|withdraw/i),
+            }
+          : {}),
         'Share of Total': `${pct(d.count)}%`,
       })),
   };

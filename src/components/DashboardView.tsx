@@ -72,6 +72,8 @@ interface DashboardViewProps {
   error: string | null;
   onRefresh: () => void;
   lastUpdated: Date | null;
+  /** The TAS office the shown data was fetched for (lags filters.office while loading). */
+  dataOffice?: string;
   filters?: any;
   onApplyFilters?: (filters: any) => void;
 }
@@ -84,6 +86,7 @@ export default function DashboardView({
   error,
   onRefresh,
   lastUpdated,
+  dataOffice = '',
   filters,
   onApplyFilters
 }: DashboardViewProps) {
@@ -99,7 +102,7 @@ export default function DashboardView({
     startDate: '',
     endDate: '',
     schoolId: '',
-    programId: '',
+    programId: '', office: '',
   });
 
   // Sync local filters with parent when parent filters change
@@ -134,7 +137,7 @@ export default function DashboardView({
       startDate: '',
       endDate: '',
       schoolId: '',
-      programId: '',
+      programId: '', office: '',
     };
     setLocalFilters(cleared);
     if (onApplyFilters) {
@@ -150,6 +153,31 @@ export default function DashboardView({
     setLocalFilters(updated);
     if (onApplyFilters) {
       onApplyFilters(updated);
+    }
+  };
+
+  // TAS office filter. The option list comes from the unfiltered response's oicData, since a
+  // filtered response only lists the selected office; it is kept across office switches.
+  const isTas = system.id === 'travel-authority';
+  const selectedOffice: string = filters?.office || '';
+  // The filter value is the office's stable id; the name is the fallback for payloads without ids.
+  const [tasOffices, setTasOffices] = React.useState<{ value: string; label: string }[]>([]);
+  const unfilteredOffices = isTas && !dataOffice && data.tasData
+    ? [...data.tasData.charts.oicData]
+        .sort((a, b) => b.count - a.count)
+        .map(o => ({ value: o.id ?? o.name, label: o.name }))
+    : null;
+  const officesKey = (list: { value: string; label: string }[]) => list.map(o => `${o.value}\t${o.label}`).join('\n');
+  if (unfilteredOffices && officesKey(unfilteredOffices) !== officesKey(tasOffices)) {
+    setTasOffices(unfilteredOffices);
+  }
+  const officeOptions = selectedOffice && !tasOffices.some(o => o.value === selectedOffice)
+    ? [...tasOffices, { value: selectedOffice, label: selectedOffice }]
+    : tasOffices;
+
+  const handleOfficeChange = (office: string) => {
+    if (onApplyFilters) {
+      onApplyFilters({ ...(filters || localFilters), office });
     }
   };
 
@@ -254,6 +282,28 @@ export default function DashboardView({
 
         {/* Header Right Interactions */}
         <div className="flex items-center gap-4 flex-wrap md:flex-nowrap">
+          {isTas && officeOptions.length > 0 && (
+            <label className="flex flex-col gap-1 min-w-0">
+              <span className="text-[10px] text-zinc-500 font-semibold uppercase tracking-wide flex items-center gap-1">
+                <Filter className="h-3 w-3" />
+                Office
+              </span>
+              <select
+                value={selectedOffice}
+                onChange={e => handleOfficeChange(e.target.value)}
+                disabled={isLoading}
+                className={`text-xs font-semibold rounded-lg border px-2.5 py-1.5 max-w-[16rem] cursor-pointer outline-none focus:ring-2 focus:ring-indigo-200 disabled:opacity-60 ${
+                  selectedOffice ? 'border-indigo-300 bg-indigo-50/60 text-indigo-700' : 'border-zinc-200 bg-white text-zinc-800'
+                }`}
+              >
+                <option value="">All offices</option>
+                {officeOptions.map(o => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </select>
+            </label>
+          )}
+
           {lastUpdated && (
             <div className="text-right hidden sm:block">
               <span className="text-[10px] text-zinc-500 font-semibold uppercase tracking-wide block">Last Synced</span>
@@ -584,7 +634,18 @@ export default function DashboardView({
           </div>
         </div>
       ) : system.id === 'travel-authority' ? (
-        <TasDashboardView data={data} onExportCsv={handleExportCsv} />
+        <TasDashboardView
+          data={data}
+          office={dataOffice}
+          pendingOffice={
+            selectedOffice !== dataOffice
+              ? officeOptions.find(o => o.value === selectedOffice)?.label ?? (selectedOffice || 'All offices')
+              : ''
+          }
+          isLoading={isLoading}
+          onSelectOffice={onApplyFilters ? handleOfficeChange : undefined}
+          onExportCsv={handleExportCsv}
+        />
       ) : (
         <div className="space-y-6">
           {/* KPI Cards Row */}

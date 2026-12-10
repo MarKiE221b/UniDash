@@ -2,54 +2,65 @@
 
 import React from 'react';
 import {
-  ResponsiveContainer,
-  AreaChart,
-  Area,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-} from 'recharts';
-import {
   FileText,
   CheckCircle2,
+  XCircle,
+  Ban,
+  Clock,
+  Send,
+  Search,
+  Undo2,
   Hourglass,
   PlaneTakeoff,
   AlarmClock,
   Timer,
   MapPin,
-  Building2,
   Landmark,
   AlertTriangle,
   CalendarDays,
   Target,
   UserCheck,
-  Wallet,
   CloudOff,
+  RefreshCw,
+  GitBranch,
+  Luggage,
 } from 'lucide-react';
-import { DashboardMockData, TasData, TasNameCount } from '../types';
-import DataTable from './DataTable';
-import RequestPipeline from './tas/RequestPipeline';
+import { DashboardMockData, TasData, TasNameCount, TasRequest } from '../types';
 import RegionMap from './tas/RegionMap';
 import DestinationMap from './tas/DestinationMap';
+import RequestsTable from './tas/RequestsTable';
+import SucLeaderboard from './tas/SucLeaderboard';
 
 /* ---------- palette (validated reference palette, light mode) ---------- */
 const C = {
   blue: '#257de0',
+  blueTrack: '#dbeafc',
   orange: '#f47230',
-  aqua: '#00b894',
-  yellow: '#f2a600',
-  green: '#008a17',
-  red: '#ec4647',
   violet: '#6a4ce2',
+  violetTrack: '#e7e2fb',
+  red: '#ec4647',
+  redTrack: '#fde3e3',
   gray: '#a1a1aa',
+  grid: '#f1f1f4',
 };
+/** Status palette: reserved for request state, always shown with an icon and a label. */
+const STATUS = { good: '#0aac23', warning: '#fbb315', critical: '#dc3c3d', neutral: '#a1a1aa' };
+const ON_FILL_DARK = '#0b0b0b';
 
 const fmt = (n: number, digits = 0) =>
   n.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const pctOf = (n: number, total: number) => (total > 0 ? Math.round((n / total) * 100) : 0);
+
+const statusStyle = (status: string): { color: string; icon: React.ElementType; onFill: string } => {
+  const s = status.toLowerCase();
+  if (/disapproved|denied|rejected/.test(s)) return { color: STATUS.critical, icon: XCircle, onFill: '#fff' };
+  if (/approved/.test(s)) return { color: STATUS.good, icon: CheckCircle2, onFill: '#fff' };
+  if (/cancel|withdraw/.test(s)) return { color: STATUS.neutral, icon: Ban, onFill: ON_FILL_DARK };
+  if (/endorse/.test(s)) return { color: C.blue, icon: Send, onFill: '#fff' };
+  if (/review/.test(s)) return { color: C.violet, icon: Search, onFill: '#fff' };
+  if (/return/.test(s)) return { color: C.orange, icon: Undo2, onFill: ON_FILL_DARK };
+  return { color: STATUS.warning, icon: Clock, onFill: ON_FILL_DARK };
+};
 
 /* ---------- shared building blocks ---------- */
 
@@ -91,67 +102,124 @@ function StatTile({
   sub,
   icon: Icon,
   accent,
+  visual,
 }: {
   label: string;
   value: React.ReactNode;
   sub?: React.ReactNode;
   icon: React.ElementType;
   accent: string;
+  /** A small figure under the value: sparkline, meter or split. */
+  visual?: React.ReactNode;
 }) {
   return (
     <div className="bg-white rounded-2xl border border-zinc-200/70 shadow-sm p-4 flex flex-col gap-2 min-w-0">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500 truncate">{label}</span>
-        <span className="h-8 w-8 rounded-lg flex items-center justify-center shrink-0" style={{ backgroundColor: `${accent}14` }}>
-          <Icon className="h-4 w-4" style={{ color: accent }} />
+        <span className="h-7 w-7 rounded-lg flex items-center justify-center shrink-0" style={{ backgroundColor: `${accent}14` }}>
+          <Icon className="h-3.5 w-3.5" style={{ color: accent }} />
         </span>
       </div>
-      <div className="text-2xl font-bold tracking-tight text-zinc-950 tabular-nums">{value}</div>
+      <div className="text-2xl font-bold tracking-tight text-zinc-950">{value}</div>
+      {visual && <div className="h-7 flex items-end">{visual}</div>}
       {sub && <div className="text-xs text-zinc-500 leading-snug">{sub}</div>}
     </div>
   );
 }
 
-/** 100% segmented bar with a labelled legend — every segment is named with its count and share. */
-function SplitBar({ items, total }: { items: { name: string; value: number; color: string }[]; total: number }) {
-  const [hover, setHover] = React.useState<string | null>(null);
-  const visible = items.filter(i => i.value > 0);
+/** 12-point trend line in the de-emphasis gray, the latest point in the accent. */
+function Sparkline({ values, accent, label }: { values: number[]; accent: string; label: string }) {
+  if (values.length < 2) return null;
+  const W = 120;
+  const H = 26;
+  const max = Math.max(1, ...values);
+  const x = (i: number) => 4 + (i / (values.length - 1)) * (W - 8);
+  const y = (v: number) => H - 4 - (v / max) * (H - 8);
+  const pts = values.map((v, i) => `${x(i)},${y(v)}`).join(' ');
+  const last = values.length - 1;
   return (
-    <div className="space-y-4">
-      <div className="flex h-3 w-full rounded-full overflow-hidden gap-[2px] bg-white">
-        {visible.map(i => (
-          <div
-            key={i.name}
-            title={`${i.name}: ${fmt(i.value)} (${pctOf(i.value, total)}%)`}
-            onMouseEnter={() => setHover(i.name)}
-            onMouseLeave={() => setHover(null)}
-            className="h-full transition-opacity first:rounded-l-full last:rounded-r-full"
-            style={{
-              width: `${(i.value / Math.max(total, 1)) * 100}%`,
-              minWidth: 4,
-              backgroundColor: i.color,
-              opacity: hover && hover !== i.name ? 0.35 : 1,
-            }}
-          />
-        ))}
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-7" preserveAspectRatio="none" role="img" aria-label={label}>
+      <polyline points={pts} fill="none" stroke={C.gray} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+      <circle cx={x(last)} cy={y(values[last])} r={4} fill={accent} stroke="#fff" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+}
+
+/** One ratio against its whole: the fill on a lighter step of the same hue. */
+function Meter({ value, total, color, track, label }: { value: number; total: number; color: string; track: string; label: string }) {
+  return (
+    <div className="w-full h-2 rounded-full overflow-hidden" style={{ backgroundColor: track }} role="img" aria-label={label} title={label}>
+      <div className="h-full rounded-full" style={{ width: `${Math.min(100, (value / Math.max(total, 1)) * 100)}%`, minWidth: value > 0 ? 4 : 0, backgroundColor: color }} />
+    </div>
+  );
+}
+
+type Part = { name: string; value: number; color: string; onFill?: string; icon?: React.ElementType };
+
+/** Thin segmented bar, no text: the figures sit beside it. */
+function ThinSplit({ parts, label }: { parts: Part[]; label: string }) {
+  const visible = parts.filter(p => p.value > 0);
+  return (
+    <div className="w-full flex h-2 gap-[2px]" role="img" aria-label={label} title={label}>
+      {visible.map(p => (
+        <div key={p.name} className="h-full first:rounded-l-full last:rounded-r-full" style={{ flex: p.value, backgroundColor: p.color }} />
+      ))}
+    </div>
+  );
+}
+
+/** Tall segmented bar: one whole split into parts, shares printed inside where they fit, names in the legend. */
+function TallSplit({ parts, total, unit = 'requests' }: { parts: Part[]; total: number; unit?: string }) {
+  const [hover, setHover] = React.useState<string | null>(null);
+  const visible = parts.filter(p => p.value > 0);
+  if (!visible.length) return <EmptyNote />;
+  return (
+    <div className="space-y-3">
+      <div className="flex h-7 w-full gap-[2px]" role="list">
+        {visible.map(p => {
+          const share = pctOf(p.value, total);
+          return (
+            <div
+              key={p.name}
+              role="listitem"
+              tabIndex={0}
+              aria-label={`${p.name}: ${fmt(p.value)} ${unit} (${share}%)`}
+              title={`${p.name}: ${fmt(p.value)} ${unit} (${share}%)`}
+              onMouseEnter={() => setHover(p.name)}
+              onMouseLeave={() => setHover(null)}
+              onFocus={() => setHover(p.name)}
+              onBlur={() => setHover(null)}
+              className="h-full rounded flex items-center px-2 text-[11px] font-semibold transition-opacity outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
+              style={{
+                flex: p.value,
+                minWidth: 4,
+                backgroundColor: p.color,
+                color: p.onFill ?? '#fff',
+                opacity: hover && hover !== p.name ? 0.4 : 1,
+              }}
+            >
+              {/* Only print the share where it fits with padding. */}
+              {share >= 8 ? `${share}%` : null}
+            </div>
+          );
+        })}
       </div>
-      <ul className="space-y-1.5">
-        {items.map(i => (
-          <li
-            key={i.name}
-            onMouseEnter={() => setHover(i.name)}
-            onMouseLeave={() => setHover(null)}
-            className={`flex items-center justify-between gap-3 text-xs rounded-md px-1.5 py-1 transition-colors ${hover === i.name ? 'bg-zinc-50' : ''}`}
-          >
-            <span className="flex items-center gap-2 min-w-0 text-zinc-700">
-              <span className="h-2.5 w-2.5 rounded-sm shrink-0" style={{ backgroundColor: i.color }} />
-              <span className="truncate">{i.name}</span>
-            </span>
-            <span className="tabular-nums text-zinc-900 font-semibold shrink-0">
-              {fmt(i.value)} <span className="text-zinc-400 font-normal ml-1 w-9 inline-block text-right">{pctOf(i.value, total)}%</span>
-            </span>
-          </li>
-        ))}
+      <ul className="flex flex-wrap gap-x-5 gap-y-1.5">
+        {parts.map(p => {
+          const Icon = p.icon;
+          return (
+            <li
+              key={p.name}
+              onMouseEnter={() => setHover(p.name)}
+              onMouseLeave={() => setHover(null)}
+              className={`flex items-center gap-1.5 text-xs ${p.value === 0 ? 'text-zinc-400' : 'text-zinc-700'}`}
+            >
+              {Icon ? <Icon className="h-3.5 w-3.5" style={{ color: p.color }} /> : <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: p.color }} />}
+              {p.name}
+              <span className="font-semibold text-zinc-900 tabular-nums">{fmt(p.value)}</span>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );
@@ -161,44 +229,66 @@ function SplitBar({ items, total }: { items: { name: string; value: number; colo
 function BarList({
   items,
   color = C.blue,
-  max,
   total,
   limit,
-  shortName,
+  selected,
+  onSelect,
 }: {
   items: TasNameCount[];
   color?: string;
-  max?: number;
   total?: number;
   limit?: number;
-  shortName?: (n: string) => string;
+  /** Value (id or name) of the highlighted item; the rest are greyed (emphasis). */
+  selected?: string;
+  onSelect?: (item: TasNameCount) => void;
 }) {
   const [expanded, setExpanded] = React.useState(false);
   const sorted = [...items].sort((a, b) => b.count - a.count);
   const shown = limit && !expanded ? sorted.slice(0, limit) : sorted;
-  const top = max ?? Math.max(1, ...sorted.map(i => i.count));
+  const top = Math.max(1, ...sorted.map(i => i.count));
+  const isSel = (i: TasNameCount) => !!selected && (i.id === selected || i.name === selected);
 
   if (!sorted.length) return <EmptyNote />;
 
   return (
-    <div className="space-y-2.5">
-      {shown.map(i => (
-        <div key={i.name} className="group" title={`${i.name}: ${fmt(i.count)}${total ? ` (${pctOf(i.count, total)}%)` : ''}`}>
-          <div className="flex items-baseline justify-between gap-3 text-xs mb-1">
-            <span className="text-zinc-700 truncate group-hover:text-zinc-950">{shortName ? shortName(i.name) : i.name}</span>
-            <span className="tabular-nums font-semibold text-zinc-900 shrink-0">
-              {fmt(i.count)}
-              {total ? <span className="text-zinc-400 font-normal ml-1.5">{pctOf(i.count, total)}%</span> : null}
-            </span>
+    <div className="space-y-1">
+      {shown.map(i => {
+        const dim = !!selected && !isSel(i);
+        const body = (
+          <>
+            <div className="flex items-baseline justify-between gap-3 text-xs mb-1">
+              <span className={`truncate ${dim ? 'text-zinc-400' : 'text-zinc-700'}`}>{i.name}</span>
+              <span className={`tabular-nums font-semibold shrink-0 ${dim ? 'text-zinc-400' : 'text-zinc-900'}`}>
+                {fmt(i.count)}
+                {total ? <span className="text-zinc-400 font-normal ml-1.5">{pctOf(i.count, total)}%</span> : null}
+              </span>
+            </div>
+            <div className="h-2 rounded-r bg-zinc-100 overflow-hidden">
+              <div
+                className="h-full rounded-r transition-all"
+                style={{ width: `${(i.count / top) * 100}%`, backgroundColor: dim ? C.gray : color, opacity: dim ? 0.45 : 1, minWidth: i.count > 0 ? 4 : 0 }}
+              />
+            </div>
+          </>
+        );
+        const tip = `${i.name}: ${fmt(i.count)}${total ? ` (${pctOf(i.count, total)}%)` : ''}`;
+        return onSelect ? (
+          <button
+            key={i.name}
+            type="button"
+            title={tip}
+            onClick={() => onSelect(i)}
+            aria-pressed={isSel(i)}
+            className={`block w-full text-left rounded-lg px-2 py-1.5 -mx-2 cursor-pointer transition-colors ${isSel(i) ? 'bg-indigo-50/70' : 'hover:bg-zinc-50'}`}
+          >
+            {body}
+          </button>
+        ) : (
+          <div key={i.name} title={tip} className="py-1.5">
+            {body}
           </div>
-          <div className="h-2 rounded-full bg-zinc-100 overflow-hidden">
-            <div
-              className="h-full rounded-full transition-all group-hover:brightness-110"
-              style={{ width: `${(i.count / top) * 100}%`, backgroundColor: color, minWidth: i.count > 0 ? 4 : 0 }}
-            />
-          </div>
-        </div>
-      ))}
+        );
+      })}
       {limit && sorted.length > limit && (
         <button
           type="button"
@@ -216,172 +306,313 @@ function EmptyNote({ text = 'No data reported.' }: { text?: string }) {
   return <p className="text-xs text-zinc-400 italic py-6 text-center">{text}</p>;
 }
 
-type TipEntry = { dataKey?: string | number; name?: string; value?: number; color?: string; payload?: { fullName?: string } };
-function ChartTooltip({ active, payload, label }: { active?: boolean; payload?: TipEntry[]; label?: string }) {
-  if (!active || !payload?.length) return null;
-  return (
-    <div className="bg-white border border-zinc-200 shadow-lg rounded-lg px-3 py-2 text-xs">
-      <p className="font-semibold text-zinc-900 mb-1">{payload[0]?.payload?.fullName ?? label}</p>
-      {payload.map((p) => (
-        <p key={String(p.dataKey)} className="flex items-center gap-2 text-zinc-600">
-          <span className="h-2 w-2 rounded-sm" style={{ backgroundColor: p.color }} />
-          {p.name}: <span className="font-semibold text-zinc-900 tabular-nums">{fmt(p.value ?? 0)}</span>
-        </p>
-      ))}
-    </div>
-  );
-}
-
 const parseDate = (s: string) => {
   const d = new Date(s);
   return isNaN(d.getTime()) ? null : d;
 };
 const fmtDay = (d: Date) => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+/** Trip length as travelTo − travelFrom, the measure the API's avgDurationDays uses. */
+const tripDays = (r: { travelFrom: string; travelTo: string }) => {
+  const a = parseDate(r.travelFrom);
+  const b = parseDate(r.travelTo);
+  return a && b ? Math.max(0, Math.round((b.getTime() - a.getTime()) / 86_400_000)) : null;
+};
+
+/** A clean axis step for a max value: 1, 2, 5 × 10ⁿ. */
+const niceStep = (max: number, ticks = 4) => {
+  const raw = Math.max(1, max / ticks);
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const n = raw / mag;
+  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * mag;
+};
 
 /* ---------- sections ---------- */
 
-function MonthlyTrend({ months }: { months: TasNameCount[] }) {
-  const now = new Date();
-  const currentLabel = now.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
-  const data = months.map(m => ({
-    name: m.name.replace(/ \d{4}$/, (y) => ` '${y.trim().slice(2)}`),
-    fullName: m.name === currentLabel ? `${m.name} (month to date)` : m.name,
-    count: m.count,
-  }));
-  const peak = months.reduce((a, b) => (b.count > a.count ? b : a), { name: '', count: 0 });
-  const avg = months.length ? months.reduce((s, m) => s + m.count, 0) / months.length : 0;
+/** Status of every request as one whole, plus how long decisions take. */
+function RequestStanding({ tas, requests }: { tas: TasData; requests: TasRequest[] }) {
+  const { stats, charts } = tas;
+  const p = stats.processing;
+  const statuses = charts.statusData.filter(s => s.value > 0);
+  const total = statuses.reduce((s, i) => s + i.value, 0) || stats.total;
+
+  // Decided outcomes first, then anything still open, cancelled last.
+  const order = (name: string) => (/^approved/i.test(name) ? 0 : /disapproved|denied|rejected/i.test(name) ? 1 : /cancel|withdraw/i.test(name) ? 3 : 2);
+  const parts: Part[] = [...statuses]
+    .sort((a, b) => order(a.name) - order(b.name) || b.value - a.value)
+    .map(s => {
+      const st = statusStyle(s.name);
+      return { name: s.name, value: s.value, color: st.color, onFill: st.onFill, icon: st.icon };
+    });
+  const openN = statuses.filter(s => order(s.name) === 2).reduce((a, s) => a + s.value, 0);
+  if (!openN) parts.push({ name: 'In progress', value: 0, color: STATUS.warning, icon: Hourglass });
+
+  // The same statuses split by travel type, from the individual requests.
+  const byType = ['Official', 'Personal']
+    .map(type => {
+      const rs = requests.filter(r => new RegExp(type, 'i').test(r.travelType));
+      return {
+        type,
+        total: rs.length,
+        parts: parts.map(pt => ({ ...pt, value: rs.filter(r => r.status === pt.name).length })),
+      };
+    })
+    .filter(t => t.total > 0);
+
+  const measured = p.decisionsMeasured > 0;
+  const timing = [
+    { label: 'To approve', value: p.avgApprovalDays, color: STATUS.good },
+    { label: 'To disapprove', value: p.avgDisapprovalDays, color: STATUS.critical },
+  ].filter(t => t.value > 0);
+  const timingMax = Math.max(1, p.maxDecisionDays, ...timing.map(t => t.value));
+
+  return (
+    <Card title="Where requests stand" icon={GitBranch} subtitle="Current status of every request" className="h-full">
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+        <div className="lg:col-span-3 space-y-4">
+          <TallSplit parts={parts} total={total} />
+          {byType.length > 0 && (
+            <div className="pt-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500 mb-2.5">By travel type</p>
+              <div className="space-y-3">
+                {byType.map(t => {
+                  const approved = t.parts.find(pt => /^approved/i.test(pt.name))?.value ?? 0;
+                  const disapproved = t.parts.find(pt => /disapproved|denied|rejected/i.test(pt.name))?.value ?? 0;
+                  return (
+                    <div key={t.type} className="grid grid-cols-[4.5rem_1fr_auto] items-center gap-3 text-xs">
+                      <span className="text-zinc-700 flex items-center gap-1.5">
+                        <span className="h-2 w-2 rounded-full" style={{ backgroundColor: t.type === 'Official' ? C.blue : C.orange }} />
+                        {t.type}
+                      </span>
+                      <ThinSplit
+                        parts={t.parts}
+                        label={`${t.type}: ${t.parts.filter(pt => pt.value).map(pt => `${pt.value} ${pt.name.toLowerCase()}`).join(', ')}`}
+                      />
+                      <span className="tabular-nums text-zinc-500 w-44 text-right">
+                        <span className="font-semibold text-zinc-900">{fmt(t.total)}</span> {t.total === 1 ? 'request' : 'requests'} ·{' '}
+                        <span className="font-semibold text-zinc-900">{pctOf(approved, approved + disapproved)}%</span> approved
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+          {openN > 0 && p.avgDaysUnattended > 0 && (
+            <p className={`text-xs flex items-center gap-1.5 ${p.avgDaysUnattended >= 30 ? 'text-amber-800' : 'text-zinc-600'}`}>
+              {p.avgDaysUnattended >= 30 && <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />}
+              Open requests have waited {fmt(p.avgDaysUnattended, 1)} {p.unit} on average · longest {fmt(p.maxDaysUnattended)} {p.unit}
+            </p>
+          )}
+        </div>
+
+        <div className="lg:col-span-2 lg:border-l lg:border-zinc-100 lg:pl-6">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500 flex items-center gap-1.5">
+            <Timer className="h-3.5 w-3.5" />
+            Time to decision
+          </p>
+          {measured ? (
+            <div className="mt-3 space-y-2.5">
+              {[...timing, { label: 'Longest', value: p.maxDecisionDays, color: C.gray }].map(t => (
+                <div key={t.label} className="grid grid-cols-[6.5rem_1fr_auto] items-center gap-3 text-xs" title={`${t.label}: ${fmt(t.value, 1)} ${p.unit}`}>
+                  <span className="text-zinc-600">{t.label}</span>
+                  <div className="h-2 bg-zinc-100 rounded-r overflow-hidden">
+                    <div className="h-full rounded-r" style={{ width: `${(t.value / timingMax) * 100}%`, minWidth: 4, backgroundColor: t.color }} />
+                  </div>
+                  <span className="tabular-nums font-semibold text-zinc-900 w-12 text-right">{fmt(t.value, 1)}</span>
+                </div>
+              ))}
+              <p className="text-[11px] text-zinc-500 pt-1">
+                In {p.unit}
+                {p.decisionsWithoutHistory > 0 &&
+                  ` · ${fmt(p.decisionsMeasured)} of ${fmt(p.decisionsMeasured + p.decisionsWithoutHistory)} decisions have timing history`}
+              </p>
+            </div>
+          ) : (
+            <p className="text-xs text-zinc-400 italic mt-3">No decision timing recorded for these requests.</p>
+          )}
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function MonthlyColumns({ months }: { months: TasNameCount[] }) {
+  const [hover, setHover] = React.useState<number | null>(null);
+  const currentLabel = new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+  const counts = months.map(m => m.count);
+  const max = Math.max(1, ...counts);
+  const step = niceStep(max);
+  const top = Math.ceil(max / step) * step;
+  const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step);
+  const peakIdx = counts.indexOf(Math.max(...counts));
+  const lastIdx = months.length - 1;
+  const avg = months.length ? counts.reduce((s, c) => s + c, 0) / months.length : 0;
+  const short = (n: string) => n.replace(/^(\w{3})\w*\s(\d{2})(\d{2})$/, "$1 '$3");
+  const PLOT_H = 200;
 
   return (
     <Card
-      title="Applications per month"
+      title="Requests per month"
       icon={CalendarDays}
       subtitle={
         months.length ? (
           <>
-            Peak: <span className="font-semibold text-zinc-700">{peak.name}</span> ({peak.count}) · Average{' '}
-            <span className="font-semibold text-zinc-700">{fmt(avg, 1)}</span> per month
+            Peak in <span className="font-semibold text-zinc-700">{months[peakIdx].name}</span> · average{' '}
+            <span className="font-semibold text-zinc-700">{fmt(avg, 1)}</span> a month
           </>
         ) : undefined
       }
     >
-      {data.length ? (
-        <div className="h-64">
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={data} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-              <defs>
-                <linearGradient id="tasMonth" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor={C.blue} stopOpacity={0.22} />
-                  <stop offset="100%" stopColor={C.blue} stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid vertical={false} stroke="#f1f1f4" />
-              <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#71717a' }} tickLine={false} axisLine={{ stroke: '#e4e4e7' }} />
-              <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#71717a' }} tickLine={false} axisLine={false} />
-              <Tooltip content={<ChartTooltip />} cursor={{ stroke: '#d4d4d8' }} />
-              <Area
-                type="monotone"
-                dataKey="count"
-                name="Applications"
-                stroke={C.blue}
-                strokeWidth={2}
-                fill="url(#tasMonth)"
-                dot={{ r: 3, fill: C.blue, stroke: '#fff', strokeWidth: 2 }}
-                activeDot={{ r: 5, stroke: '#fff', strokeWidth: 2 }}
-              />
-            </AreaChart>
-          </ResponsiveContainer>
-        </div>
-      ) : (
+      {!months.length ? (
         <EmptyNote />
+      ) : (
+        <div className="flex gap-2">
+          {/* y-axis */}
+          <div className="relative w-6 shrink-0 text-[10px] text-zinc-400 tabular-nums" style={{ height: PLOT_H }}>
+            {ticks.map(t => (
+              <span key={t} className="absolute right-0 -translate-y-1/2" style={{ top: PLOT_H - (t / top) * PLOT_H }}>{t}</span>
+            ))}
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="relative" style={{ height: PLOT_H }}>
+              {ticks.map(t => (
+                <div key={t} className="absolute inset-x-0 h-px" style={{ top: PLOT_H - (t / top) * PLOT_H, backgroundColor: t === 0 ? '#e4e4e7' : C.grid }} />
+              ))}
+              {/* average reference */}
+              <div className="absolute inset-x-0 h-px bg-zinc-400 pointer-events-none" style={{ top: PLOT_H - (avg / top) * PLOT_H }}>
+                <span className="absolute right-0 -top-4 text-[10px] text-zinc-500 bg-white/80 px-1">avg {fmt(avg, 1)}</span>
+              </div>
+              <div className="absolute inset-0 flex items-end">
+                {months.map((m, i) => {
+                  const partial = m.name === currentLabel;
+                  const active = hover === i;
+                  const labelled = i === peakIdx || i === lastIdx || active;
+                  return (
+                    <div
+                      key={m.name}
+                      className="relative flex-1 h-full flex items-end justify-center cursor-default"
+                      onMouseEnter={() => setHover(i)}
+                      onMouseLeave={() => setHover(null)}
+                      tabIndex={0}
+                      onFocus={() => setHover(i)}
+                      onBlur={() => setHover(null)}
+                      aria-label={`${m.name}${partial ? ' (month to date)' : ''}: ${m.count} requests`}
+                    >
+                      {labelled && (
+                        <span
+                          className="absolute text-[11px] font-semibold text-zinc-900 tabular-nums"
+                          style={{ bottom: (m.count / top) * PLOT_H + 4 }}
+                        >
+                          {m.count}
+                        </span>
+                      )}
+                      <div
+                        className="w-full max-w-6 rounded-t transition-opacity"
+                        style={{
+                          height: Math.max(m.count > 0 ? 3 : 0, (m.count / top) * PLOT_H),
+                          backgroundColor: C.blue,
+                          opacity: hover !== null && !active ? 0.45 : partial ? 0.5 : 1,
+                          backgroundImage: partial
+                            ? 'repeating-linear-gradient(45deg, rgba(255,255,255,.55) 0 2px, transparent 2px 6px)'
+                            : undefined,
+                        }}
+                      />
+                      {active && (
+                        <div className="absolute z-10 bottom-full mb-1 left-1/2 -translate-x-1/2 bg-white border border-zinc-200 shadow-lg rounded-lg px-2.5 py-1.5 text-xs whitespace-nowrap pointer-events-none">
+                          <p className="font-semibold text-zinc-900">{m.name}{partial ? ' · month to date' : ''}</p>
+                          <p className="text-zinc-600 tabular-nums">
+                            {m.count} requests · {m.count >= avg ? '+' : ''}{fmt(m.count - avg, 1)} vs avg
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="flex mt-1.5">
+              {months.map(m => (
+                <span key={m.name} className="flex-1 text-center text-[10px] text-zinc-500 truncate">{short(m.name)}</span>
+              ))}
+            </div>
+            {months.some(m => m.name === currentLabel) && (
+              <p className="text-[10px] text-zinc-400 mt-2 flex items-center gap-1.5">
+                <span
+                  className="h-2.5 w-2.5 rounded-sm"
+                  style={{ backgroundColor: C.blue, opacity: 0.5, backgroundImage: 'repeating-linear-gradient(45deg, rgba(255,255,255,.55) 0 2px, transparent 2px 6px)' }}
+                />
+                {currentLabel} is month to date
+              </p>
+            )}
+          </div>
+        </div>
       )}
     </Card>
   );
 }
 
-function SucStackedChart({ tas }: { tas: TasData }) {
-  const data = [...tas.charts.sucData]
-    .sort((a, b) => b.count - a.count)
-    .map(d => ({
-      name: d.name.length > 34 ? `${d.name.slice(0, 33)}…` : d.name,
-      fullName: d.name,
-      official: d.official,
-      personal: d.personal,
+const TRIP_BUCKETS: { label: string; min: number; max: number }[] = [
+  { label: '1–3 days', min: 0, max: 3 },
+  { label: '4–7 days', min: 4, max: 7 },
+  { label: '8–14 days', min: 8, max: 14 },
+  { label: '15+ days', min: 15, max: Infinity },
+];
+
+/** Who travels on what kind of trip: official/personal split, trip length and funding. */
+function TravelProfile({ tas, requests }: { tas: TasData; requests: TasRequest[] }) {
+  const { stats, charts } = tas;
+  const typeParts: Part[] = [...charts.travelTypeData]
+    .sort((a, b) => (/official/i.test(a.name) ? -1 : /official/i.test(b.name) ? 1 : 0))
+    .map(t => ({
+      name: t.name,
+      value: t.value,
+      color: /official/i.test(t.name) ? C.blue : C.orange,
+      onFill: /official/i.test(t.name) ? '#fff' : ON_FILL_DARK,
     }));
+  const typeTotal = typeParts.reduce((s, p) => s + p.value, 0);
+
+  const lengths = requests.map(tripDays).filter((d): d is number => d !== null);
+  const buckets = TRIP_BUCKETS.map(b => ({ ...b, count: lengths.filter(d => d >= b.min && d <= b.max).length }));
+  const bucketMax = Math.max(1, ...buckets.map(b => b.count));
 
   return (
-    <Card
-      title="Top SUCs by travel requests"
-      icon={Building2}
-      subtitle="Split by official and personal travel"
-      action={
-        <div className="flex items-center gap-3 text-[11px] text-zinc-600 shrink-0">
-          <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: C.blue }} />Official</span>
-          <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: C.orange }} />Personal</span>
-        </div>
-      }
-    >
-      {data.length ? (
-        <div style={{ height: Math.max(220, data.length * 36) }}>
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={data} layout="vertical" margin={{ top: 0, right: 16, left: 0, bottom: 0 }} barCategoryGap={8}>
-              <CartesianGrid horizontal={false} stroke="#f1f1f4" />
-              <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: '#71717a' }} tickLine={false} axisLine={false} />
-              <YAxis type="category" dataKey="name" width={230} tick={{ fontSize: 11, fill: '#3f3f46' }} tickLine={false} axisLine={false} />
-              <Tooltip content={<ChartTooltip />} cursor={{ fill: '#f4f4f5' }} />
-              <Bar dataKey="official" name="Official" stackId="a" fill={C.blue} stroke="#fff" strokeWidth={1} />
-              <Bar dataKey="personal" name="Personal" stackId="a" fill={C.orange} stroke="#fff" strokeWidth={1} radius={[0, 4, 4, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      ) : (
-        <EmptyNote />
-      )}
-    </Card>
-  );
-}
+    <Card title="Travel profile" icon={Luggage} subtitle="Kind of trip, how long, and who pays">
+      <div className="space-y-5">
+        <TallSplit parts={typeParts} total={typeTotal} />
 
-function ProcessingPanel({ tas }: { tas: TasData }) {
-  const p = tas.stats.processing;
-  const rows = [
-    { label: 'Average time to decision', value: p.avgDecisionDays },
-    { label: 'Average time to approval', value: p.avgApprovalDays },
-    { label: 'Average time to disapproval', value: p.avgDisapprovalDays },
-    { label: 'Longest decision', value: p.maxDecisionDays },
-  ];
-  const max = Math.max(1, ...rows.map(r => r.value));
-  const stale = p.avgDaysUnattended >= 30;
+        <div className="grid grid-cols-2 gap-3">
+          <div className="rounded-xl bg-zinc-50 border border-zinc-100 p-3">
+            <p className="text-[11px] text-zinc-500">Average trip</p>
+            <p className="text-lg font-bold text-zinc-950">
+              {stats.avgDurationDays > 0 ? fmt(stats.avgDurationDays, 1) : '—'}
+              <span className="text-xs font-semibold text-zinc-500 ml-1">days</span>
+            </p>
+          </div>
+          <div className="rounded-xl bg-zinc-50 border border-zinc-100 p-3">
+            <p className="text-[11px] text-zinc-500">University-funded</p>
+            <p className="text-lg font-bold text-zinc-950">
+              {fmt(stats.funding.universityFunded)}
+              <span className="text-xs font-semibold text-zinc-500 ml-1">{fmt(stats.funding.universityFundedRate)}%</span>
+            </p>
+          </div>
+        </div>
 
-  return (
-    <Card title="Processing time" icon={Timer} subtitle="Days from submission to decision">
-      <div className="space-y-3">
-        {rows.map(r => (
-          <div key={r.label}>
-            <div className="flex justify-between text-xs mb-1">
-              <span className="text-zinc-700">{r.label}</span>
-              <span className="font-semibold text-zinc-900 tabular-nums">{fmt(r.value, 1)} days</span>
-            </div>
-            <div className="h-2 rounded-full bg-zinc-100 overflow-hidden">
-              <div className="h-full rounded-full" style={{ width: `${(r.value / max) * 100}%`, backgroundColor: C.violet, minWidth: 4 }} />
+        {lengths.length > 0 && (
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500 mb-2">Trip length</p>
+            <div className="space-y-1.5">
+              {buckets.map(b => (
+                <div key={b.label} className="grid grid-cols-[4.5rem_1fr_2rem] items-center gap-2 text-xs" title={`${b.label}: ${b.count} trips (${pctOf(b.count, lengths.length)}%)`}>
+                  <span className="text-zinc-600">{b.label}</span>
+                  <div className="h-2 bg-zinc-100 rounded-r overflow-hidden">
+                    <div className="h-full rounded-r" style={{ width: `${(b.count / bucketMax) * 100}%`, minWidth: b.count ? 4 : 0, backgroundColor: C.violet }} />
+                  </div>
+                  <span className="tabular-nums font-semibold text-zinc-900 text-right">{b.count}</span>
+                </div>
+              ))}
             </div>
           </div>
-        ))}
-      </div>
-
-      <div className={`mt-5 rounded-xl p-3.5 border ${stale ? 'bg-amber-50/60 border-amber-200' : 'bg-zinc-50 border-zinc-200'}`}>
-        <p className="text-xs font-semibold text-zinc-900 flex items-center gap-1.5">
-          {stale && <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />}
-          {fmt(p.openRequests)} open requests {stale && <span className="text-amber-700 font-medium">· need attention</span>}
-        </p>
-        <div className="grid grid-cols-2 gap-3 mt-2.5">
-          <div>
-            <p className="text-[11px] text-zinc-500">Avg. days unattended</p>
-            <p className="text-lg font-bold text-zinc-950 tabular-nums">{fmt(p.avgDaysUnattended, 1)}</p>
-          </div>
-          <div>
-            <p className="text-[11px] text-zinc-500">Longest unattended</p>
-            <p className="text-lg font-bold text-zinc-950 tabular-nums">{fmt(p.maxDaysUnattended)}</p>
-          </div>
-        </div>
+        )}
       </div>
     </Card>
   );
@@ -396,58 +627,55 @@ function TravelList({ tas }: { tas: TasData }) {
   ];
 
   return (
-    <Card
-      title="Ongoing & upcoming travel"
-      icon={PlaneTakeoff}
-      subtitle={`${tas.stats.travel.ongoing} ongoing · ${tas.stats.travel.upcoming30Days} departing in the next 30 days`}
-    >
+    <Card title="Ongoing & upcoming travel" icon={PlaneTakeoff} subtitle="Trips under way and departures in the next 30 days, soonest first">
       {items.length ? (
-        <ul className="divide-y divide-zinc-100">
-          {items.map(t => {
+        <ol className="relative">
+          {items.map((t, i) => {
             const from = parseDate(t.travelFrom);
             const to = parseDate(t.travelTo);
             const days = from ? Math.round((from.getTime() - todayUtc) / 86400000) : null;
             const official = /official/i.test(t.travelType);
+            const len = tripDays(t);
             return (
-              <li key={t.referenceId || `${t.sucName}-${t.travelFrom}`} className="py-3 first:pt-0 last:pb-0 flex items-start gap-3">
-                <div className="w-14 shrink-0 text-center rounded-lg bg-zinc-50 border border-zinc-200 py-1.5">
+              <li key={t.referenceId || `${t.sucName}-${t.travelFrom}`} className="relative flex items-start gap-4 pb-4 last:pb-0">
+                {/* timeline rail */}
+                {i < items.length - 1 && <span className="absolute left-7 top-12 bottom-0 w-px bg-zinc-200" aria-hidden />}
+                <div className={`w-14 shrink-0 text-center rounded-xl border py-1.5 ${t.ongoing ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-zinc-200'}`}>
                   {from ? (
                     <>
-                      <p className="text-[10px] font-semibold uppercase text-zinc-500">{from.toLocaleDateString(undefined, { month: 'short', timeZone: 'UTC' })}</p>
-                      <p className="text-lg font-bold text-zinc-900 leading-none">{from.getUTCDate()}</p>
+                      <p className={`text-[10px] font-semibold uppercase ${t.ongoing ? 'text-indigo-100' : 'text-zinc-500'}`}>
+                        {from.toLocaleDateString(undefined, { month: 'short', timeZone: 'UTC' })}
+                      </p>
+                      <p className={`text-lg font-bold leading-none ${t.ongoing ? '' : 'text-zinc-900'}`}>{from.getUTCDate()}</p>
                     </>
                   ) : (
                     <p className="text-xs text-zinc-400">—</p>
                   )}
                 </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-zinc-900 truncate" title={t.sucName}>{t.sucName}</p>
-                  <p className="text-xs text-zinc-600 flex items-center gap-1 mt-0.5">
-                    <MapPin className="h-3 w-3 text-zinc-400" />
-                    <span className="capitalize">{t.destination.toLowerCase()}</span>
-                    {from && to && <span className="text-zinc-400">· {fmtDay(from)} – {fmtDay(to)}</span>}
+                <div className="min-w-0 flex-1 rounded-xl border border-zinc-100 bg-zinc-50/60 px-3.5 py-2.5">
+                  <div className="flex items-start justify-between gap-3">
+                    <p className="text-sm font-semibold text-zinc-900 truncate" title={t.sucName}>{t.sucName}</p>
+                    <span className="text-[11px] font-semibold text-zinc-700 tabular-nums shrink-0">
+                      {t.ongoing ? 'In progress' : days === null ? '' : days <= 0 ? 'Departs today' : `in ${days} day${days === 1 ? '' : 's'}`}
+                    </span>
+                  </div>
+                  <p className="text-xs text-zinc-600 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1">
+                    <span className="flex items-center gap-1">
+                      <MapPin className="h-3 w-3 text-zinc-400" />
+                      <span className="capitalize">{t.destination.toLowerCase()}</span>
+                    </span>
+                    {from && to && <span className="text-zinc-500">{fmtDay(from)} – {fmtDay(to)}{len !== null ? ` · ${len} days` : ''}</span>}
+                    <span className="flex items-center gap-1 text-zinc-500">
+                      <span className="h-2 w-2 rounded-full" style={{ backgroundColor: official ? C.blue : C.orange }} />
+                      {official ? 'Official' : 'Personal'}
+                    </span>
                   </p>
                   <p className="text-[11px] text-zinc-400 font-mono mt-0.5">{t.referenceId}</p>
-                </div>
-                <div className="flex flex-col items-end gap-1 shrink-0">
-                  <span
-                    className="text-[10px] font-semibold px-2 py-0.5 rounded-full border"
-                    style={{
-                      color: official ? C.blue : '#c2410c',
-                      borderColor: official ? `${C.blue}40` : '#fdba7480',
-                      backgroundColor: official ? `${C.blue}0d` : '#fff7ed',
-                    }}
-                  >
-                    {official ? 'Official' : 'Personal'}
-                  </span>
-                  <span className="text-[11px] text-zinc-500 tabular-nums">
-                    {t.ongoing ? 'In progress' : days === null ? '' : days <= 0 ? 'Departs today' : `in ${days} day${days === 1 ? '' : 's'}`}
-                  </span>
                 </div>
               </li>
             );
           })}
-        </ul>
+        </ol>
       ) : (
         <EmptyNote text="No ongoing or upcoming travel." />
       )}
@@ -455,13 +683,37 @@ function TravelList({ tas }: { tas: TasData }) {
   );
 }
 
+/** How many requests specify a field: the share that the breakdown below it is based on. */
+function Coverage({ specified, total }: { specified: number; total: number }) {
+  return (
+    <div className="mb-4 space-y-1.5">
+      <Meter value={specified} total={total} color={C.violet} track={C.violetTrack} label={`${specified} of ${total} requests specified`} />
+      <p className="text-[11px] text-zinc-500">
+        Specified on <span className="font-semibold text-zinc-700">{fmt(specified)}</span> of {fmt(total)} requests ({pctOf(specified, total)}%) · bars below
+        cover those only
+      </p>
+    </div>
+  );
+}
+
 /* ---------- main view ---------- */
 
 export default function TasDashboardView({
   data,
+  office = '',
+  pendingOffice = '',
+  isLoading = false,
+  onSelectOffice,
   onExportCsv,
 }: {
   data: DashboardMockData;
+  /** Approving office the shown data was fetched for ('' = all offices). */
+  office?: string;
+  /** Name of a newly selected office whose data hasn't replaced the shown data yet. */
+  pendingOffice?: string;
+  isLoading?: boolean;
+  /** Filter the dashboard by an office (id, or name when the API sends no id); '' clears it. */
+  onSelectOffice?: (office: string) => void;
   onExportCsv: () => void;
 }) {
   const tas = data.tasData;
@@ -478,85 +730,202 @@ export default function TasDashboardView({
 
   const { stats, charts } = tas;
   const decided = stats.approved + stats.disapproved;
-
-  const travelTypeItems = [...charts.travelTypeData]
-    .sort((a, b) => (/official/i.test(a.name) ? -1 : /official/i.test(b.name) ? 1 : 0))
-    .map(t => ({ ...t, color: /official/i.test(t.name) ? C.blue : C.orange }));
-  const travelTypeTotal = travelTypeItems.reduce((s, i) => s + i.value, 0);
-
-  const fundingItems = charts.fundingData.map((f, i) => ({ ...f, color: i === 0 ? C.aqua : C.gray }));
-  const fundingTotal = fundingItems.reduce((s, i) => s + i.value, 0);
-
   const oicTotal = charts.oicData.reduce((s, r) => s + r.count, 0);
+
+  // A response filtered by office lists only that office among approving officials. If others
+  // still have requests, the TAS API ignored ?office= and the figures cover every office.
+  const isOffice = (o: TasNameCount) => o.id === office || o.name === office;
+  const officeFilterIgnored = !!office && charts.oicData.some(o => !isOffice(o) && o.count > 0);
+  const officeName = charts.oicData.find(isOffice)?.name ?? office;
+  const shownScope = office ? officeName : 'all offices';
+  const timingMissing = stats.processing.decisionsMeasured === 0;
+  const allRequests = charts.allSucData.flatMap(s => s.requests);
+  const nextTrip = tas.travel.upcoming
+    .map(t => ({ ...t, from: parseDate(t.travelFrom) }))
+    .filter(t => t.from)
+    .sort((a, b) => a.from!.getTime() - b.from!.getTime())[0];
+
+  // One notice, most urgent first: a selection still loading (or that failed to load), then a
+  // response that ignored the filter, then which office the figures cover.
+  const notice: { tone: 'info' | 'warn'; content: React.ReactNode } | null = pendingOffice
+    ? isLoading
+      ? {
+          tone: 'info',
+          content: (
+            <>
+              Loading <span className="font-semibold">{pendingOffice}</span>… figures below are still for{' '}
+              <span className="font-semibold">{shownScope}</span>.
+            </>
+          ),
+        }
+      : {
+          tone: 'warn',
+          content: (
+            <>
+              <span className="font-semibold">Couldn&apos;t load {pendingOffice}.</span> Figures below are for{' '}
+              <span className="font-semibold">{shownScope}</span>. Use “Sync Data” to try again.
+            </>
+          ),
+        }
+    : officeFilterIgnored
+      ? {
+          tone: 'warn',
+          content: (
+            <>
+              <span className="font-semibold">TAS returned every office instead of only {officeName}.</span> Figures below
+              cover all offices.
+            </>
+          ),
+        }
+      : office
+        ? {
+            tone: 'info',
+            content: (
+              <>
+                Showing requests handled by <span className="font-semibold">{officeName}</span>.
+              </>
+            ),
+          }
+        : null;
 
   return (
     <div className="space-y-6">
-      {/* KPI tiles */}
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
+      {notice && (
+        <div
+          role="status"
+          className={`rounded-2xl border px-4 py-3 text-xs flex items-start gap-2.5 ${
+            notice.tone === 'warn' ? 'bg-amber-50/70 border-amber-200 text-amber-900' : 'bg-indigo-50/60 border-indigo-200 text-indigo-900'
+          }`}
+        >
+          {notice.tone === 'warn' ? (
+            <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-px" />
+          ) : pendingOffice ? (
+            <RefreshCw className="h-4 w-4 text-indigo-600 shrink-0 mt-px animate-spin" />
+          ) : (
+            <Landmark className="h-4 w-4 text-indigo-600 shrink-0 mt-px" />
+          )}
+          <p className="flex-1">{notice.content}</p>
+          {office && !pendingOffice && onSelectOffice && (
+            <button type="button" onClick={() => onSelectOffice('')} className="font-semibold underline underline-offset-2 cursor-pointer shrink-0">
+              Show all offices
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Headline numbers — each detail section below breaks one of these down without repeating it */}
+      <div className={`grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4 transition-opacity ${pendingOffice && isLoading ? 'opacity-60' : ''}`}>
         <StatTile
           label="Total requests"
           value={fmt(stats.total)}
           icon={FileText}
           accent={C.blue}
-          sub={stats.latestRefNo ? <>Latest <span className="font-mono">{stats.latestRefNo}</span></> : undefined}
+          visual={<Sparkline values={charts.monthData.map(m => m.count)} accent={C.blue} label="Requests per month, last 12 months" />}
+          sub={stats.latestRefNo ? <>Latest <span className="font-mono">{stats.latestRefNo}</span></> : 'Last 12 months'}
         />
         <StatTile
           label="Approval rate"
           value={`${fmt(stats.approvalRate)}%`}
           icon={CheckCircle2}
-          accent={C.green}
+          accent={STATUS.good}
+          visual={
+            <ThinSplit
+              label={`${stats.approved} approved, ${stats.disapproved} disapproved`}
+              parts={[
+                { name: 'Approved', value: stats.approved, color: STATUS.good },
+                { name: 'Disapproved', value: stats.disapproved, color: STATUS.critical },
+              ]}
+            />
+          }
           sub={`${fmt(stats.approved)} approved · ${fmt(stats.disapproved)} disapproved of ${fmt(decided)} decided`}
         />
         <StatTile
           label="Awaiting action"
           value={fmt(stats.processing.openRequests)}
           icon={Hourglass}
-          accent={C.yellow}
-          sub={`${fmt(stats.pending)} pending · ${fmt(stats.endorsed)} endorsed${stats.underReview ? ` · ${fmt(stats.underReview)} in review` : ''}`}
+          accent={STATUS.warning}
+          sub={
+            stats.processing.openRequests
+              ? `${fmt(stats.pending)} pending · ${fmt(stats.endorsed)} endorsed${stats.underReview ? ` · ${fmt(stats.underReview)} in review` : ''}`
+              : 'Nothing waiting on a decision'
+          }
         />
         <StatTile
           label="Avg. decision time"
-          value={<>{fmt(stats.processing.avgDecisionDays, 1)}<span className="text-sm font-semibold text-zinc-500 ml-1">days</span></>}
+          value={
+            timingMissing ? (
+              <span className="text-zinc-400">—</span>
+            ) : (
+              <>
+                {fmt(stats.processing.avgDecisionDays, 1)}
+                <span className="text-sm font-semibold text-zinc-500 ml-1">{stats.processing.unit}</span>
+              </>
+            )
+          }
           icon={Timer}
           accent={C.violet}
-          sub={`Longest: ${fmt(stats.processing.maxDecisionDays, 1)} days`}
+          sub={timingMissing ? 'No decision timing recorded' : 'From submission to decision'}
         />
         <StatTile
           label="Late submissions"
           value={fmt(stats.lateSubmissions.total)}
           icon={AlarmClock}
           accent={C.red}
-          sub={`${fmt(stats.lateSubmissions.rate)}% of requests · ${fmt(stats.lateSubmissions.awaitingApproval)} awaiting approval`}
+          visual={
+            <Meter
+              value={stats.lateSubmissions.total}
+              total={stats.total}
+              color={C.red}
+              track={C.redTrack}
+              label={`${stats.lateSubmissions.rate}% of requests submitted late`}
+            />
+          }
+          sub={`${fmt(stats.lateSubmissions.rate)}% of requests${stats.lateSubmissions.awaitingApproval ? ` · ${fmt(stats.lateSubmissions.awaitingApproval)} awaiting approval` : ''}`}
         />
         <StatTile
           label="Upcoming travel"
           value={fmt(stats.travel.upcoming30Days)}
           icon={PlaneTakeoff}
-          accent={C.aqua}
-          sub={`Next 30 days · ${fmt(stats.travel.ongoing)} ongoing now`}
+          accent={C.blue}
+          sub={
+            nextTrip?.from ? (
+              <>
+                Next: <span className="font-semibold text-zinc-700">{fmtDay(nextTrip.from)}</span>, <span className="capitalize">{nextTrip.destination.toLowerCase()}</span>
+                {stats.travel.ongoing ? ` · ${fmt(stats.travel.ongoing)} travelling now` : ''}
+              </>
+            ) : (
+              `Next 30 days${stats.travel.ongoing ? ` · ${fmt(stats.travel.ongoing)} travelling now` : ''}`
+            )
+          }
         />
       </div>
 
-      {/* Pipeline */}
-      <RequestPipeline tas={tas} />
+      {/* Status + approving offices */}
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <div className="xl:col-span-2 min-w-0">
+          <RequestStanding tas={tas} requests={allRequests} />
+        </div>
+        <Card
+          title="Approving office"
+          icon={Landmark}
+          subtitle={onSelectOffice ? 'Select an office to filter the dashboard' : `${fmt(oicTotal)} requests handled`}
+        >
+          <BarList
+            items={charts.oicData}
+            color={C.blue}
+            total={oicTotal}
+            selected={office || undefined}
+            onSelect={onSelectOffice ? o => onSelectOffice(isOffice(o) ? '' : (o.id ?? o.name)) : undefined}
+          />
+        </Card>
+      </div>
 
-      {/* Trend + travel type / funding */}
+      {/* Volume over time + kind of travel */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
         <div className="xl:col-span-2">
-          <MonthlyTrend months={charts.monthData} />
+          <MonthlyColumns months={charts.monthData} />
         </div>
-        <div className="flex flex-col gap-6">
-          <Card title="Travel type" icon={PlaneTakeoff} subtitle={`${fmt(travelTypeTotal)} requests`}>
-            {travelTypeItems.length ? <SplitBar items={travelTypeItems} total={travelTypeTotal} /> : <EmptyNote />}
-          </Card>
-          <Card
-            title="Source of funds"
-            icon={Wallet}
-            subtitle={`${fmt(stats.funding.universityFundedRate)}% funded by the university`}
-          >
-            {fundingItems.length ? <SplitBar items={fundingItems} total={fundingTotal} /> : <EmptyNote />}
-          </Card>
-        </div>
+        <TravelProfile tas={tas} requests={allRequests} />
       </div>
 
       {/* Geography: origin regions + destinations */}
@@ -565,56 +934,43 @@ export default function TasDashboardView({
           <RegionMap regions={charts.regionData} />
         </div>
         <div>
-          <DestinationMap destinations={charts.destinationData} />
+          <DestinationMap destinations={charts.destinationData} requests={allRequests} />
         </div>
       </div>
 
-      {/* SUCs + processing */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        <div className="xl:col-span-2">
-          <SucStackedChart tas={tas} />
-        </div>
-        <ProcessingPanel tas={tas} />
-      </div>
-
-      {/* Upcoming travel + late submissions */}
+      {/* What's next + who submits late */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
         <div className="xl:col-span-2">
           <TravelList tas={tas} />
         </div>
-        <Card title="Late submissions by SUC" icon={AlarmClock} subtitle={`${fmt(stats.lateSubmissions.total)} late in total`}>
+        <Card title="Late submissions by SUC" icon={AlarmClock} subtitle="SUCs that filed late most often">
           <BarList items={charts.lateSucData} color={C.red} />
         </Card>
       </div>
 
-      {/* Purpose, role, approvers */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <Card
-          title="Purpose of travel"
-          icon={Target}
-          subtitle={`Specified on ${fmt(stats.purposeAndRole.purposeSpecified)} of ${fmt(stats.total)} requests`}
-        >
+      {/* Purpose and role */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <Card title="Purpose of travel" icon={Target}>
+          <Coverage specified={stats.purposeAndRole.purposeSpecified} total={stats.total} />
           <BarList items={charts.purposeData} color={C.violet} />
         </Card>
-        <Card
-          title="President's role"
-          icon={UserCheck}
-          subtitle={`Specified on ${fmt(stats.purposeAndRole.roleSpecified)} of ${fmt(stats.total)} requests`}
-        >
+        <Card title="President's role" icon={UserCheck}>
+          <Coverage specified={stats.purposeAndRole.roleSpecified} total={stats.total} />
           <BarList items={charts.presidentRoleData} color={C.violet} />
-        </Card>
-        <Card title="Approving official" icon={Landmark} subtitle={`${fmt(oicTotal)} requests handled`}>
-          <BarList items={charts.oicData} color={C.blue} total={oicTotal} />
         </Card>
       </div>
 
-      {/* SUC ranking table */}
-      {data.table.rows.length > 0 && (
-        <DataTable data={data.table} title="SUC travel request ranking" onExportCsv={onExportCsv} />
-      )}
+      {/* Every SUC, then every request */}
+      <SucLeaderboard
+        sucs={charts.allSucData.length ? charts.allSucData : charts.sucData.map(s => ({ ...s, requests: [] }))}
+        total={stats.total}
+        onExportCsv={onExportCsv}
+      />
+      <RequestsTable requests={allRequests} />
 
       <p className="text-[11px] text-zinc-400 text-right">
-        SUC and destination lists show the top entries reported by TAS. Source: Travel Authority System public dashboard API.
+        Late submissions show the top SUCs reported by TAS; destinations, the SUC leaderboard and the request table cover
+        every request. Source: Travel Authority System public dashboard API.
       </p>
     </div>
   );

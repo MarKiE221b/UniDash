@@ -3,6 +3,14 @@
 export type LonLat = [number, number];
 
 /** Approximate on-land centre of each Philippine administrative region. */
+export type IslandGroup = 'Luzon' | 'Visayas' | 'Mindanao';
+export const ISLAND_GROUPS: IslandGroup[] = ['Luzon', 'Visayas', 'Mindanao'];
+const ISLAND_OF: Record<string, IslandGroup> = {
+  NCR: 'Luzon', CAR: 'Luzon', I: 'Luzon', II: 'Luzon', III: 'Luzon', 'IV-A': 'Luzon', MIMAROPA: 'Luzon', V: 'Luzon',
+  VI: 'Visayas', NIR: 'Visayas', VII: 'Visayas', VIII: 'Visayas',
+  IX: 'Mindanao', X: 'Mindanao', XI: 'Mindanao', XII: 'Mindanao', XIII: 'Mindanao', BARMM: 'Mindanao',
+};
+
 const REGION_CENTERS: Record<string, { short: string; at: LonLat }> = {
   NCR: { short: 'NCR', at: [121.02, 14.6] },
   CAR: { short: 'CAR', at: [121.05, 17.3] },
@@ -40,7 +48,7 @@ export function regionKey(name: string): string | null {
 
 export const regionGeo = (name: string) => {
   const key = regionKey(name);
-  return key ? { key, ...REGION_CENTERS[key] } : null;
+  return key ? { key, ...REGION_CENTERS[key], island: ISLAND_OF[key] } : null;
 };
 
 /** Origin for flight paths. */
@@ -50,46 +58,49 @@ export const MANILA: LonLat = [120.98, 14.6];
  * Country lookup: normalised alias -> label, coordinate, and (when the 1:110m atlas has it)
  * the world-atlas country name used to shade the polygon.
  */
-type Country = { label: string; at: LonLat; atlas?: string };
+export type WorldRegion = 'Southeast Asia' | 'East Asia' | 'South Asia' | 'Middle East' | 'Europe' | 'Americas' | 'Oceania' | 'Africa';
+type Country = { label: string; at: LonLat; atlas?: string; region: WorldRegion };
 const COUNTRIES: Record<string, Country> = {
-  INDONESIA: { label: 'Indonesia', at: [113.9, -0.8], atlas: 'Indonesia' },
-  TAIWAN: { label: 'Taiwan', at: [121.0, 23.7], atlas: 'Taiwan' },
-  THAILAND: { label: 'Thailand', at: [101.0, 15.4], atlas: 'Thailand' },
-  JAPAN: { label: 'Japan', at: [138.3, 36.2], atlas: 'Japan' },
-  USA: { label: 'USA', at: [-98.6, 39.8], atlas: 'United States of America' },
-  VIETNAM: { label: 'Vietnam', at: [106.3, 16.0], atlas: 'Vietnam' },
-  CHINA: { label: 'China', at: [104.2, 35.9], atlas: 'China' },
-  SINGAPORE: { label: 'Singapore', at: [103.82, 1.35] },
-  HONGKONG: { label: 'Hong Kong', at: [114.17, 22.32] },
-  MACAU: { label: 'Macau', at: [113.54, 22.2] },
-  SOUTHKOREA: { label: 'South Korea', at: [127.8, 36.4], atlas: 'South Korea' },
-  MALAYSIA: { label: 'Malaysia', at: [101.98, 4.2], atlas: 'Malaysia' },
-  BRUNEI: { label: 'Brunei', at: [114.73, 4.54], atlas: 'Brunei' },
-  CAMBODIA: { label: 'Cambodia', at: [104.99, 12.57], atlas: 'Cambodia' },
-  LAOS: { label: 'Laos', at: [102.5, 19.86], atlas: 'Laos' },
-  MYANMAR: { label: 'Myanmar', at: [95.96, 21.9], atlas: 'Myanmar' },
-  TIMORLESTE: { label: 'Timor-Leste', at: [125.73, -8.87], atlas: 'Timor-Leste' },
-  INDIA: { label: 'India', at: [78.96, 20.59], atlas: 'India' },
-  AUSTRALIA: { label: 'Australia', at: [133.78, -25.27], atlas: 'Australia' },
-  NEWZEALAND: { label: 'New Zealand', at: [174.89, -40.9], atlas: 'New Zealand' },
-  CANADA: { label: 'Canada', at: [-106.35, 56.13], atlas: 'Canada' },
-  UNITEDKINGDOM: { label: 'United Kingdom', at: [-3.44, 55.38], atlas: 'United Kingdom' },
-  FRANCE: { label: 'France', at: [2.21, 46.23], atlas: 'France' },
-  GERMANY: { label: 'Germany', at: [10.45, 51.17], atlas: 'Germany' },
-  NETHERLANDS: { label: 'Netherlands', at: [5.29, 52.13], atlas: 'Netherlands' },
-  SPAIN: { label: 'Spain', at: [-3.75, 40.46], atlas: 'Spain' },
-  ITALY: { label: 'Italy', at: [12.57, 41.87], atlas: 'Italy' },
-  SWITZERLAND: { label: 'Switzerland', at: [8.23, 46.82], atlas: 'Switzerland' },
-  RUSSIA: { label: 'Russia', at: [105.32, 61.52], atlas: 'Russia' },
-  UAE: { label: 'UAE', at: [53.85, 23.42], atlas: 'United Arab Emirates' },
-  SAUDIARABIA: { label: 'Saudi Arabia', at: [45.08, 23.89], atlas: 'Saudi Arabia' },
-  QATAR: { label: 'Qatar', at: [51.18, 25.35], atlas: 'Qatar' },
-  TURKEY: { label: 'Türkiye', at: [35.24, 38.96], atlas: 'Turkey' },
-  ISRAEL: { label: 'Israel', at: [34.85, 31.05], atlas: 'Israel' },
-  EGYPT: { label: 'Egypt', at: [30.8, 26.82], atlas: 'Egypt' },
-  SOUTHAFRICA: { label: 'South Africa', at: [22.94, -30.56], atlas: 'South Africa' },
-  BRAZIL: { label: 'Brazil', at: [-51.93, -14.24], atlas: 'Brazil' },
-  MEXICO: { label: 'Mexico', at: [-102.55, 23.63], atlas: 'Mexico' },
+  INDONESIA: { label: 'Indonesia', at: [113.9, -0.8], atlas: 'Indonesia', region: 'Southeast Asia' },
+  TAIWAN: { label: 'Taiwan', at: [121.0, 23.7], atlas: 'Taiwan', region: 'East Asia' },
+  THAILAND: { label: 'Thailand', at: [101.0, 15.4], atlas: 'Thailand', region: 'Southeast Asia' },
+  JAPAN: { label: 'Japan', at: [138.3, 36.2], atlas: 'Japan', region: 'East Asia' },
+  USA: { label: 'USA', at: [-98.6, 39.8], atlas: 'United States of America', region: 'Americas' },
+  VIETNAM: { label: 'Vietnam', at: [106.3, 16.0], atlas: 'Vietnam', region: 'Southeast Asia' },
+  CHINA: { label: 'China', at: [104.2, 35.9], atlas: 'China', region: 'East Asia' },
+  SINGAPORE: { label: 'Singapore', at: [103.82, 1.35], region: 'Southeast Asia' },
+  HONGKONG: { label: 'Hong Kong', at: [114.17, 22.32], region: 'East Asia' },
+  MACAU: { label: 'Macau', at: [113.54, 22.2], region: 'East Asia' },
+  SOUTHKOREA: { label: 'South Korea', at: [127.8, 36.4], atlas: 'South Korea', region: 'East Asia' },
+  MALAYSIA: { label: 'Malaysia', at: [101.98, 4.2], atlas: 'Malaysia', region: 'Southeast Asia' },
+  BRUNEI: { label: 'Brunei', at: [114.73, 4.54], atlas: 'Brunei', region: 'Southeast Asia' },
+  CAMBODIA: { label: 'Cambodia', at: [104.99, 12.57], atlas: 'Cambodia', region: 'Southeast Asia' },
+  LAOS: { label: 'Laos', at: [102.5, 19.86], atlas: 'Laos', region: 'Southeast Asia' },
+  MYANMAR: { label: 'Myanmar', at: [95.96, 21.9], atlas: 'Myanmar', region: 'Southeast Asia' },
+  TIMORLESTE: { label: 'Timor-Leste', at: [125.73, -8.87], atlas: 'Timor-Leste', region: 'Southeast Asia' },
+  INDIA: { label: 'India', at: [78.96, 20.59], atlas: 'India', region: 'South Asia' },
+  AUSTRALIA: { label: 'Australia', at: [133.78, -25.27], atlas: 'Australia', region: 'Oceania' },
+  NEWZEALAND: { label: 'New Zealand', at: [174.89, -40.9], atlas: 'New Zealand', region: 'Oceania' },
+  CANADA: { label: 'Canada', at: [-106.35, 56.13], atlas: 'Canada', region: 'Americas' },
+  UNITEDKINGDOM: { label: 'United Kingdom', at: [-3.44, 55.38], atlas: 'United Kingdom', region: 'Europe' },
+  FRANCE: { label: 'France', at: [2.21, 46.23], atlas: 'France', region: 'Europe' },
+  GERMANY: { label: 'Germany', at: [10.45, 51.17], atlas: 'Germany', region: 'Europe' },
+  NETHERLANDS: { label: 'Netherlands', at: [5.29, 52.13], atlas: 'Netherlands', region: 'Europe' },
+  SPAIN: { label: 'Spain', at: [-3.75, 40.46], atlas: 'Spain', region: 'Europe' },
+  ITALY: { label: 'Italy', at: [12.57, 41.87], atlas: 'Italy', region: 'Europe' },
+  SWITZERLAND: { label: 'Switzerland', at: [8.23, 46.82], atlas: 'Switzerland', region: 'Europe' },
+  RUSSIA: { label: 'Russia', at: [105.32, 61.52], atlas: 'Russia', region: 'Europe' },
+  UAE: { label: 'UAE', at: [53.85, 23.42], atlas: 'United Arab Emirates', region: 'Middle East' },
+  SAUDIARABIA: { label: 'Saudi Arabia', at: [45.08, 23.89], atlas: 'Saudi Arabia', region: 'Middle East' },
+  QATAR: { label: 'Qatar', at: [51.18, 25.35], atlas: 'Qatar', region: 'Middle East' },
+  TURKEY: { label: 'Türkiye', at: [35.24, 38.96], atlas: 'Turkey', region: 'Europe' },
+  ISRAEL: { label: 'Israel', at: [34.85, 31.05], atlas: 'Israel', region: 'Middle East' },
+  EGYPT: { label: 'Egypt', at: [30.8, 26.82], atlas: 'Egypt', region: 'Africa' },
+  SOUTHAFRICA: { label: 'South Africa', at: [22.94, -30.56], atlas: 'South Africa', region: 'Africa' },
+  BRAZIL: { label: 'Brazil', at: [-51.93, -14.24], atlas: 'Brazil', region: 'Americas' },
+  MEXICO: { label: 'Mexico', at: [-102.55, 23.63], atlas: 'Mexico', region: 'Americas' },
+  AZERBAIJAN: { label: 'Azerbaijan', at: [47.58, 40.14], atlas: 'Azerbaijan', region: 'Europe' },
+  ROMANIA: { label: 'Romania', at: [24.97, 45.94], atlas: 'Romania', region: 'Europe' },
 };
 
 const ALIASES: Record<string, string> = {
